@@ -1,0 +1,175 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 1260" width="100%" height="100%" preserveAspectRatio="none">
+  <defs>
+    <!-- Textura grunge desgastada para os raios (sunbeams) e losangos -->
+    <filter id="grungeOverlay" x="0%" y="0%" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="4" seed="21" result="grunge" />
+      <feColorMatrix type="matrix" in="grunge"
+        values="0 0 0 0 0.22
+                0 0 0 0 0.14
+                0 0 0 0 0.08
+                0 0 0 0.24 0" />
+    </filter>
+
+    <!-- Caminho da moldura ornamental recortada (scalloped carnival frame) -->
+    <path id="scallopFramePath" d="
+      M 450,16
+      C 456,48 485,54 525,48
+      C 595,38 690,26 768,48
+      C 784,53 792,68 790,94
+      C 788,118 806,125 832,126
+      C 848,195 858,310 854,485
+      C 852,555 866,598 896,625
+      C 866,652 852,695 854,765
+      C 858,940 848,1055 832,1124
+      C 806,1125 788,1132 790,1156
+      C 792,1182 784,1197 768,1202
+      C 690,1224 595,1212 525,1202
+      C 485,1196 456,1202 450,1244
+      C 444,1202 415,1196 375,1202
+      C 305,1212 210,1224 132,1202
+      C 116,1197 108,1182 110,1156
+      C 112,1132 94,1125 68,1124
+      C 52,1055 42,940 46,765
+      C 48,695 34,652 4,625
+      C 34,598 48,555 46,485
+      C 42,310 52,195 68,126
+      C 94,125 112,118 110,94
+      C 108,68 116,53 132,48
+      C 210,26 305,38 375,48
+      C 415,54 444,48 450,16
+      Z
+    " />
+
+    <!-- Estrela de 5 pontas reutilizável -->
+    <polygon id="star" points="0,-14 4,-4 15,-4 6,3 9,14 0,7 -9,14 -6,3 -15,-4 -4,-4" />
+  </defs>
+
+  <!-- 1. FUNDO BASE CREME ENVELHECIDO -->
+  <rect width="900" height="1260" fill="#e2d1b3" />
+
+  <!-- 2. SUNBEAMS: RAIOS CONVERGENTES DE CIRCO / CARNAVAL ATÉ O CENTRO (VERMELHO, CREME, AZUL-PETRÓLEO) -->
+  <g opacity="0.94">
+    <!-- Topo -->
+    <polygon points="450,630 405,0 450,0" fill="#c93823" />
+    <polygon points="450,630 450,0 495,0" fill="#e5d5b7" />
+    <polygon points="450,630 330,0 405,0" fill="#e5d5b7" />
+    <polygon points="450,630 495,0 570,0" fill="#4f7276" />
+    <polygon points="450,630 245,0 330,0" fill="#c93823" />
+    <polygon points="450,630 570,0 655,0" fill="#e5d5b7" />
+    <polygon points="450,630 150,0 245,0" fill="#4f7276" />
+    <polygon points="450,630 655,0 750,0" fill="#c93823" />
+    <polygon points="450,630 55,0 150,0" fill="#e5d5b7" />
+    <polygon points="450,630 750,0 845,0" fill="#e5d5b7" />
+    <polygon points="450,630 0,0 55,0" fill="#c93823" />
+    <polygon points="450,630 845,0 900,0" fill="#9c1a14" />
+
+    <!-- Direita -->
+    <polygon points="450,630 900,0 900,95" fill="#e5d5b7" />
+    <polygon points="450,630 900,95 900,195" fill="#4f7276" />
+    <polygon points="450,630 900,195 900,295" fill="#e5d5b7" />
+    <polygon points="450,630 900,295 900,395" fill="#c93823" />
+    <polygon points="450,630 900,395 900,490" fill="#4f7276" />
+    <polygon points="450,630 900,490 900,585" fill="#e5d5b7" />
+    <polygon points="450,630 900,585 900,675" fill="#4f7276" />
+    <polygon points="450,630 900,675 900,770" fill="#c93823" />
+    <polygon points="450,630 900,770 900,865" fill="#e5d5b7" />
+    <polygon points="450,630 900,865 900,965" fill="#4f7276" />
+    <polygon points="450,630 900,965 900,1065" fill="#c93823" />
+    <polygon points="450,630 900,1065 900,1165" fill="#e5d5b7" />
+    <polygon points="450,630 900,1165 900,1260" fill="#c93823" />
+
+    <!-- Base -->
+    <polygon points="450,630 900,1260 835,1260" fill="#9c1a14" />
+    <polygon points="450,630 835,1260 745,1260" fill="#e5d5b7" />
+    <polygon points="450,630 745,1260 650,1260" fill="#c93823" />
+    <polygon points="450,630 650,1260 565,1260" fill="#4f7276" />
+    <polygon points="450,630 565,1260 490,1260" fill="#c93823" />
+    <polygon points="450,630 490,1260 450,1260" fill="#e5d5b7" />
+    <polygon points="450,630 450,1260 410,1260" fill="#4f7276" />
+    <polygon points="450,630 410,1260 335,1260" fill="#e5d5b7" />
+    <polygon points="450,630 335,1260 250,1260" fill="#4f7276" />
+    <polygon points="450,630 250,1260 155,1260" fill="#c93823" />
+    <polygon points="450,630 155,1260 65,1260" fill="#e5d5b7" />
+    <polygon points="450,630 65,1260 0,1260" fill="#c93823" />
+
+    <!-- Esquerda -->
+    <polygon points="450,630 0,1260 0,1165" fill="#9c1a14" />
+    <polygon points="450,630 0,1165 0,1065" fill="#e5d5b7" />
+    <polygon points="450,630 0,1065 0,965" fill="#c93823" />
+    <polygon points="450,630 0,965 0,865" fill="#4f7276" />
+    <polygon points="450,630 0,865 0,770" fill="#c93823" />
+    <polygon points="450,630 0,770 0,675" fill="#9c1a14" />
+    <polygon points="450,630 0,675 0,585" fill="#c93823" />
+    <polygon points="450,630 0,585 0,490" fill="#4f7276" />
+    <polygon points="450,630 0,490 0,395" fill="#c93823" />
+    <polygon points="450,630 0,395 0,295" fill="#e5d5b7" />
+    <polygon points="450,630 0,295 0,195" fill="#4f7276" />
+    <polygon points="450,630 0,195 0,95" fill="#c93823" />
+    <polygon points="450,630 0,95 0,0" fill="#e5d5b7" />
+  </g>
+
+  <!-- 3. LOSANGOS ARLEQUIM NAS BORDAS EXTERNAS (HARLEQUIN DIAMONDS) -->
+  <g opacity="0.88">
+    <!-- Topo Triângulos Invertidos -->
+    <polygon points="60,0 130,0 95,68" fill="#5e1310" />
+    <polygon points="155,0 225,0 190,68" fill="#4a110e" />
+    <polygon points="250,0 320,0 285,68" fill="#b8291d" />
+    <polygon points="345,0 415,0 380,68" fill="#c93823" />
+    <polygon points="485,0 555,0 520,68" fill="#436368" />
+    <polygon points="580,0 650,0 615,68" fill="#6b1510" />
+    <polygon points="675,0 745,0 710,68" fill="#b8291d" />
+    <polygon points="770,0 840,0 805,68" fill="#5e1310" />
+
+    <!-- Base Triângulos -->
+    <polygon points="60,1260 130,1260 95,1188" fill="#b8291d" />
+    <polygon points="155,1260 225,1260 190,1188" fill="#a31c15" />
+    <polygon points="250,1260 320,1260 285,1188" fill="#436368" />
+    <polygon points="345,1260 415,1260 380,1188" fill="#5e1310" />
+    <polygon points="485,1260 555,1260 520,1188" fill="#a31c15" />
+    <polygon points="580,1260 650,1260 615,1188" fill="#b8291d" />
+    <polygon points="675,1260 745,1260 710,1188" fill="#a31c15" />
+    <polygon points="770,1260 840,1260 805,1188" fill="#6b1510" />
+
+    <!-- Coluna Esquerda de Losangos Arlequim -->
+    <polygon points="36,30 72,95 36,160 0,95" fill="#b8291d" />
+    <polygon points="36,160 72,225 36,290 0,225" fill="#801612" />
+    <polygon points="36,390 72,465 36,540 0,465" fill="#b8291d" />
+    <polygon points="36,540 72,615 36,690 0,615" fill="#a31c15" />
+    <polygon points="36,690 72,765 36,840 0,765" fill="#6b1510" />
+    <polygon points="36,840 72,915 36,990 0,915" fill="#c93823" />
+    <polygon points="36,990 72,1065 36,1140 0,1065" fill="#9c1a14" />
+
+    <!-- Coluna Direita de Losangos Arlequim -->
+    <polygon points="864,30 900,95 864,160 828,95" fill="#801612" />
+    <polygon points="864,160 900,225 864,290 828,225" fill="#6b1510" />
+    <polygon points="864,390 900,465 864,540 828,465" fill="#b8291d" />
+    <polygon points="864,540 900,615 864,690 828,615" fill="#9c1a14" />
+    <polygon points="864,690 900,765 864,840 828,765" fill="#b8291d" />
+    <polygon points="864,840 900,915 864,990 828,915" fill="#c93823" />
+    <polygon points="864,990 900,1065 864,1140 828,1065" fill="#801612" />
+  </g>
+
+  <!-- 4. ESTRELAS DECORATIVAS VINTAGE -->
+  <g opacity="0.85">
+    <!-- Estrela central superior (azul-petróleo) -->
+    <use href="#star" transform="translate(450, 56) scale(1.65)" fill="#4f7276" />
+    <!-- Estrela central inferior (azul-petróleo) -->
+    <use href="#star" transform="translate(450, 1218) scale(1.5)" fill="#4f7276" />
+    <!-- Estrelas laterais esquerdas -->
+    <use href="#star" transform="translate(72, 245) scale(0.95) rotate(-12)" fill="#c49a45" />
+    <use href="#star" transform="translate(76, 338) scale(0.75) rotate(15)" fill="#4f7276" />
+    <use href="#star" transform="translate(68, 968) scale(0.95) rotate(8)" fill="#c99e4c" />
+    <use href="#star" transform="translate(56, 1192) scale(1.45) rotate(-18)" fill="#b8291d" />
+    <!-- Estrelas laterais direitas -->
+    <use href="#star" transform="translate(826, 250) scale(0.95) rotate(14)" fill="#4f7276" />
+    <use href="#star" transform="translate(825, 862) scale(0.95) rotate(-10)" fill="#b8291d" />
+    <use href="#star" transform="translate(826, 968) scale(0.88) rotate(12)" fill="#4f7276" />
+  </g>
+
+  <!-- 5. MOLDURA ORNAMENTAL PRETA RECORTADA (SCALLOPED BLACK OUTLINE) -->
+  <use href="#scallopFramePath" fill="none" stroke="#181411" stroke-width="5.5" stroke-linejoin="round" stroke-linecap="round" opacity="0.92" />
+  <use href="#scallopFramePath" fill="none" stroke="#36281e" stroke-width="2" stroke-dasharray="14 6 4 8" opacity="0.55" />
+
+  <!-- 6. CAMADA LEVE DE ENVELHECIMENTO GERAL -->
+  <rect width="900" height="1260" filter="url(#grungeOverlay)" pointer-events="none" />
+</svg>
