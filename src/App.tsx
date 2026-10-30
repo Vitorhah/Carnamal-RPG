@@ -36,6 +36,10 @@ import {
   StatusEffectItem,
   STATUS_COLOR_PALETTE,
   normalizeStatusEffects,
+  PericiaItem,
+  DEFAULT_PERICIAS,
+  VALID_PERICIA_DICE,
+  normalizePericias,
 } from "./types";
 import demologiaLogoUrl from "./assets/demologia_logo.png";
 
@@ -163,6 +167,7 @@ const defaultState = {
     passivo: "",
     ativo: "",
   },
+  pericias: DEFAULT_PERICIAS,
   inventory: ["", "", "", "", "", ""],
   statusEffects: [] as StatusEffectItem[],
   history: [] as string[],
@@ -429,6 +434,7 @@ export default function App() {
     skills: rawState.skills || defaultState.skills,
     inventory: rawState.inventory || defaultState.inventory,
     statusEffects: normalizeStatusEffects(rawState.statusEffects),
+    pericias: normalizePericias(rawState.pericias),
     history: rawState.history || defaultState.history,
     tributo: rawState.tributo || defaultState.tributo,
   };
@@ -481,6 +487,8 @@ export default function App() {
 
   const [activeSkill, setActiveSkill] = useState<number | null>(null);
   const [editingSkill, setEditingSkill] = useState<number | null>(null);
+  const [editingPericiaId, setEditingPericiaId] = useState<string | null>(null);
+  const [stayOnFichaAfterAuth, setStayOnFichaAfterAuth] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [currentPage, setCurrentPage] = useState("ficha");
   const [activeTributo, setActiveTributo] = useState(false);
@@ -964,9 +972,18 @@ export default function App() {
                 const effectsChanged =
                   JSON.stringify(incomingEffects) !== JSON.stringify(prevEffects);
 
+                const incomingPericias = normalizePericias(data.data.pericias);
+                const prevPericias = normalizePericias(prev.pericias);
+                const periciasChanged =
+                  JSON.stringify(incomingPericias) !== JSON.stringify(prevPericias);
+
                 if (pendingUpdatesRef.current) {
-                  return effectsChanged
-                    ? { ...prev, statusEffects: incomingEffects }
+                  return effectsChanged || periciasChanged
+                    ? {
+                        ...prev,
+                        statusEffects: incomingEffects,
+                        pericias: incomingPericias,
+                      }
                     : prev;
                 }
 
@@ -976,6 +993,7 @@ export default function App() {
 
                 if (
                   effectsChanged ||
+                  periciasChanged ||
                   prev.hp.current !== newHp.current ||
                   prev.pe.current !== newPe.current ||
                   (newSm && prev.sm?.current !== newSm.current) ||
@@ -989,6 +1007,7 @@ export default function App() {
                     pe: newPe,
                     sm: newSm || prev.sm,
                     statusEffects: incomingEffects,
+                    pericias: incomingPericias,
                   };
                 }
                 return prev;
@@ -1024,12 +1043,18 @@ export default function App() {
               const effectsChanged =
                 JSON.stringify(incomingEffects) !== JSON.stringify(prevEffects);
 
-              if (pendingUpdatesRef.current && !effectsChanged) {
+              const incomingPericias = normalizePericias(incomingData.pericias);
+              const prevPericias = normalizePericias(prev.pericias);
+              const periciasChanged =
+                JSON.stringify(incomingPericias) !== JSON.stringify(prevPericias);
+
+              if (pendingUpdatesRef.current && !effectsChanged && !periciasChanged) {
                 return prev;
               }
 
               if (
                 effectsChanged ||
+                periciasChanged ||
                 prev.hp.current !== newHp.current ||
                 prev.pe.current !== newPe.current ||
                 (newSm && prev.sm?.current !== newSm.current) ||
@@ -1043,6 +1068,7 @@ export default function App() {
                   pe: newPe,
                   sm: newSm || prev.sm,
                   statusEffects: incomingEffects,
+                  pericias: incomingPericias,
                 };
               }
               return prev;
@@ -1200,6 +1226,15 @@ export default function App() {
           setMainState((prev: any) => ({
             ...prev,
             statusEffects: incomingEffects,
+          }));
+        }
+      })
+      .on("broadcast", { event: "pericias_update" }, ({ payload }) => {
+        if (payload && payload.playerId && payload.playerId === userUidRef.current) {
+          const incomingPericias = normalizePericias(payload.pericias);
+          setMainState((prev: any) => ({
+            ...prev,
+            pericias: incomingPericias,
           }));
         }
       })
@@ -1418,14 +1453,29 @@ export default function App() {
 
     // Sort to match longer variables first (e.g. VARIABLE before VAR)
     const varsToUse = customVars || state.variables;
+    const activePericiasList = normalizePericias(state.pericias).filter((p) => p.active);
+    const buildStatFormulaWithPericias = (statKey: string, baseVal: any) => {
+      const upper = statKey.trim().toUpperCase();
+      if (upper !== "FS" && upper !== "MT") return String(baseVal);
+      const parts: string[] = [String(baseVal)];
+      activePericiasList.forEach((per) => {
+        const buff = upper === "FS" ? per.fsBuff : per.mtBuff;
+        const debuff = upper === "FS" ? per.fsDebuff : per.mtDebuff;
+        if (buff) parts.push(`+${buff}`);
+        if (debuff) parts.push(`-${debuff}`);
+      });
+      return parts.length > 1 ? `(${parts.join("")})` : parts[0];
+    };
+
     const sortedVars = Object.entries(varsToUse).sort(
       (a, b) => b[0].length - a[0].length,
     );
     sortedVars.forEach(([key, value]) => {
       const regex = new RegExp(`\\b${key}\\b`, "g");
       if (regex.test(stringToEval)) {
-        logDetails.push(`${key}(${value})`);
-        stringToEval = stringToEval.replace(regex, String(value));
+        const expanded = buildStatFormulaWithPericias(key, value);
+        logDetails.push(`${key}(${expanded.toUpperCase()})`);
+        stringToEval = stringToEval.replace(regex, expanded.toUpperCase());
       }
     });
 
@@ -1576,28 +1626,89 @@ export default function App() {
     }
   };
 
-  const handleRollStatDie = (statName: string, die: string) => {
+  const handleRollStatDie = (statKey: string, statLabel: string, die: string) => {
     vibrate(50);
-    const normalized = die.trim().toLowerCase();
-    const roll = parseAndRoll(normalized);
-    if (roll) {
-      let critical: "crit" | "fumble" | "normal" = "normal";
-      if (normalized === "1d20") {
-        if (roll.details.includes("[20]")) critical = "crit";
-        else if (roll.details.includes("[1]")) critical = "fumble";
+    const upperStat = statKey.trim().toUpperCase();
+    const baseNormalized = die.trim().toLowerCase();
+    const rollSingleDie = (dStr: string): { sum: number; rolls: number[]; label: string } | null => {
+      const m = dStr.trim().toUpperCase().match(/^(\d+)D(\d+)$/);
+      if (!m) return null;
+      const count = parseInt(m[1], 10);
+      const sides = parseInt(m[2], 10);
+      let sum = 0;
+      const rolls: number[] = [];
+      for (let i = 0; i < count; i++) {
+        const r = Math.floor(Math.random() * sides) + 1;
+        sum += r;
+        rolls.push(r);
       }
-      setLastRollResult({
-        formula: `${statName} (${die.toUpperCase()})`,
-        result: roll.result,
-        details: roll.details,
-        critical,
-        id: Date.now() + Math.random(),
-      });
-      addToHistory(
-        `<b>${state.name || "Jogador"}</b> rolou <b>${statName}</b> (${die.toUpperCase()})<br><span style="font-size:11px">${roll.details}</span><br><span class="log-result">Resultado: ${roll.result}</span>`,
-      );
-      triggerShake();
+      return { sum, rolls, label: `${count}D${sides}[${rolls.join(",")}]` };
+    };
+
+    const baseRoll = rollSingleDie(baseNormalized);
+    if (!baseRoll) return;
+
+    let total = baseRoll.sum;
+    const detailParts: string[] = [`Base ${baseRoll.label}`];
+    const historyDetailParts: string[] = [`Base ${baseRoll.label}`];
+    const formulaParts: string[] = [baseNormalized.toUpperCase()];
+
+    // Aplica perícias ativas (toggle ON) que modificam Físico (FS) ou Mental (MT)
+    const activePericias = normalizePericias(state.pericias).filter((p) => p.active);
+    activePericias.forEach((per) => {
+      const buffDie = upperStat === "FS" ? per.fsBuff : upperStat === "MT" ? per.mtBuff : "";
+      const debuffDie = upperStat === "FS" ? per.fsDebuff : upperStat === "MT" ? per.mtDebuff : "";
+
+      if (buffDie) {
+        const bRoll = rollSingleDie(buffDie);
+        if (bRoll) {
+          total += bRoll.sum;
+          formulaParts.push(`+ ${buffDie.toUpperCase()}`);
+          detailParts.push(`+${bRoll.label} (${per.name})`);
+          historyDetailParts.push(
+            `<span style="color:#4ade80">+${bRoll.label} (${per.name})</span>`,
+          );
+        }
+      }
+
+      if (debuffDie) {
+        const dRoll = rollSingleDie(debuffDie);
+        if (dRoll) {
+          total -= dRoll.sum;
+          formulaParts.push(`- ${debuffDie.toUpperCase()}`);
+          detailParts.push(`-${dRoll.label} (${per.name})`);
+          historyDetailParts.push(
+            `<span style="color:#f87171">-${dRoll.label} (${per.name})</span>`,
+          );
+        }
+      }
+    });
+
+    let critical: "crit" | "fumble" | "normal" = "normal";
+    if (baseNormalized === "1d20") {
+      if (baseRoll.rolls.includes(20)) critical = "crit";
+      else if (baseRoll.rolls.includes(1)) critical = "fumble";
     }
+
+    const displayFormula = `${statLabel} (${formulaParts.join(" ")})`;
+    const detailsText =
+      detailParts.length === 1 ? baseRoll.label : detailParts.join(" | ");
+    const historyDetailsText =
+      historyDetailParts.length === 1
+        ? baseRoll.label
+        : historyDetailParts.join(" | ");
+
+    setLastRollResult({
+      formula: displayFormula,
+      result: total,
+      details: detailsText,
+      critical,
+      id: Date.now() + Math.random(),
+    });
+    addToHistory(
+      `<b>${state.name || "Jogador"}</b> rolou <b>${statLabel}</b> (${formulaParts.join(" ")})<br><span style="font-size:11px">${historyDetailsText}</span><br><span class="log-result">Resultado: ${total}</span>`,
+    );
+    triggerShake();
   };
 
   const forceRecalculateMaxStats = () => {
@@ -1832,6 +1943,116 @@ export default function App() {
       ...prev,
       inventory: prev.inventory.map(() => ""),
     }));
+  };
+
+  const togglePericia = (periciaId: string) => {
+    vibrate(35);
+    setState((prev: any) => {
+      const current = normalizePericias(prev.pericias);
+      const next = current.map((p) =>
+        p.id === periciaId ? { ...p, active: !p.active } : p,
+      );
+      return { ...prev, pericias: next };
+    });
+  };
+
+  const addPericia = () => {
+    if (!isMestreAuth) return;
+    vibrate(40);
+    const newId = `pericia_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const newPericia: PericiaItem = {
+      id: newId,
+      name: "Nova Perícia",
+      desc: "Quando a condição for cumprida recebe buffs/debuffs",
+      active: false,
+      fsBuff: "1d4",
+      fsDebuff: "",
+      mtBuff: "",
+      mtDebuff: "",
+    };
+    setState((prev: any) => {
+      const current = normalizePericias(prev.pericias);
+      return { ...prev, pericias: [...current, newPericia] };
+    });
+    setEditingPericiaId(newId);
+  };
+
+  const updatePericiaField = (
+    periciaId: string,
+    field: keyof PericiaItem,
+    val: any,
+  ) => {
+    if (!isMestreAuth) return;
+    setState((prev: any) => {
+      const current = normalizePericias(prev.pericias);
+      const next = current.map((p) =>
+        p.id === periciaId ? { ...p, [field]: val } : p,
+      );
+      return { ...prev, pericias: next };
+    });
+  };
+
+  const removePericia = (periciaId: string) => {
+    if (!isMestreAuth) return;
+    vibrate(40);
+    setState((prev: any) => {
+      const current = normalizePericias(prev.pericias);
+      const next = current.filter((p) => p.id !== periciaId);
+      return { ...prev, pericias: next };
+    });
+    if (editingPericiaId === periciaId) {
+      setEditingPericiaId(null);
+    }
+  };
+
+  const editPlayerPericias = async (
+    p: any,
+    nextPericias: PericiaItem[],
+    isExtraSheet?: boolean,
+    rawExtraSheetId?: string,
+  ) => {
+    if (!isMestreAuth) return;
+    const normalized = normalizePericias(nextPericias);
+
+    if (isExtraSheet && rawExtraSheetId) {
+      setExtraFichas((prev) =>
+        prev.map((f) =>
+          f.id === rawExtraSheetId
+            ? { ...f, pericias: normalized, last_local_edit: Date.now() }
+            : f,
+        ),
+      );
+      return;
+    }
+
+    setPlayers((current) =>
+      current.map((pl) =>
+        pl.id === p.id ? { ...pl, pericias: normalized } : pl,
+      ),
+    );
+
+    if (p.id === userUid) {
+      setMainState((prev: any) => ({
+        ...prev,
+        pericias: normalized,
+      }));
+    }
+
+    const newData = { ...p, pericias: normalized };
+    const dataToSave = { ...newData };
+    delete dataToSave.id;
+    await supabase.from("players").update({ data: dataToSave }).eq("id", p.id);
+
+    try {
+      globalChannelRef.current?.send({
+        type: "broadcast",
+        event: "pericias_update",
+        payload: {
+          playerId: p.id,
+          pericias: normalized,
+        },
+      });
+    } catch {}
   };
 
   const editPlayerStatusEffects = async (
@@ -2628,13 +2849,17 @@ ON CONFLICT (id) DO UPDATE SET public = true;`}
         isOpen={showPasswordModal}
         onClose={() => {
           setShowPasswordModal(false);
+          setStayOnFichaAfterAuth(false);
           setPasswordInput("");
           setPasswordError(false);
         }}
         onSuccess={() => {
           setIsMestreAuth(true);
           setShowPasswordModal(false);
-          setCurrentPage("mestre");
+          if (!stayOnFichaAfterAuth) {
+            setCurrentPage("mestre");
+          }
+          setStayOnFichaAfterAuth(false);
           setPasswordInput("");
         }}
       />
@@ -2803,6 +3028,20 @@ ON CONFLICT (id) DO UPDATE SET public = true;`}
                     desc: "Atributo customizado do personagem",
                   };
 
+                  // Coleta modificadores ativos de Perícias para FS (Físico) e MT (Mental)
+                  const activePericiaMods = isDiceStat
+                    ? normalizePericias(state.pericias)
+                        .filter((p) => p.active)
+                        .flatMap((p) => {
+                          const items: { label: string; type: "buff" | "debuff" }[] = [];
+                          const b = upperKey === "FS" ? p.fsBuff : p.mtBuff;
+                          const d = upperKey === "FS" ? p.fsDebuff : p.mtDebuff;
+                          if (b) items.push({ label: `+${b.toUpperCase()} (${p.name})`, type: "buff" });
+                          if (d) items.push({ label: `-${d.toUpperCase()} (${p.name})`, type: "debuff" });
+                          return items;
+                        })
+                    : [];
+
                   return (
                     <div
                       key={key}
@@ -2815,7 +3054,7 @@ ON CONFLICT (id) DO UPDATE SET public = true;`}
                         </div>
 
                         <div className="flex flex-col min-w-0">
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-2 flex-wrap">
                             {isStandard ? (
                               <span className="text-white font-bold text-xs sm:text-sm uppercase tracking-wide truncate">
                                 {info.title}
@@ -2835,6 +3074,18 @@ ON CONFLICT (id) DO UPDATE SET public = true;`}
                                 Padrão
                               </span>
                             )}
+                            {activePericiaMods.map((mod, mIdx) => (
+                              <span
+                                key={mIdx}
+                                className={`text-[9px] font-mono font-bold uppercase px-1.5 py-0.2 border shrink-0 ${
+                                  mod.type === "buff"
+                                    ? "bg-emerald-950/50 border-emerald-500/50 text-emerald-300"
+                                    : "bg-red-950/50 border-red-500/50 text-red-300"
+                                }`}
+                              >
+                                {mod.label}
+                              </span>
+                            ))}
                           </div>
                           <span className="text-[10px] sm:text-[11px] text-[#8e8d9a] font-mono leading-tight truncate">
                             {info.desc}
@@ -2864,9 +3115,15 @@ ON CONFLICT (id) DO UPDATE SET public = true;`}
 
                             <button
                               type="button"
-                              onClick={() => handleRollStatDie(info.title || upperKey, String(value || "1d4"))}
+                              onClick={() =>
+                                handleRollStatDie(
+                                  upperKey,
+                                  info.title || upperKey,
+                                  String(value || "1d4"),
+                                )
+                              }
                               className="h-8 flex items-center gap-1.5 px-3 bg-[#8f171c]/30 hover:bg-[#8f171c] active:scale-95 text-[#ff8c92] hover:text-white border border-[#8f171c]/70 font-mono text-xs font-bold uppercase tracking-wider rounded-none cursor-pointer transition-all shadow-sm touch-manipulation"
-                              title={`Rolar ${info.title || upperKey} (${String(value || "1d4")})`}
+                              title={`Rolar ${info.title || upperKey} (${String(value || "1d4").toUpperCase()})`}
                             >
                               <Dices size={13} />
                               <span>Rolar</span>
@@ -2904,6 +3161,354 @@ ON CONFLICT (id) DO UPDATE SET public = true;`}
                 + ADICIONAR STATUS
               </button>
             </div>
+
+            {/* No Modo IRL (isRlMode), o Sistema de Perícias fica no lugar dos Tributos */}
+            {isRlMode && (
+              <div className="section">
+                <div className="section-title">
+                  Perícias
+                </div>
+
+                <div className="flex flex-col gap-3">
+                  {normalizePericias(state.pericias).length === 0 ? (
+                    <div className="p-4 bg-[#0e0c12]/80 border border-dashed border-[#332630] text-center text-xs font-mono text-[#8e8d9a]">
+                      Nenhuma perícia atribuída pelo Mestre.
+                    </div>
+                  ) : (
+                    normalizePericias(state.pericias).map((pericia) => {
+                      const isEditingThis =
+                        isMestreAuth && editingPericiaId === pericia.id;
+                      const hasMods =
+                        Boolean(pericia.fsBuff) ||
+                        Boolean(pericia.fsDebuff) ||
+                        Boolean(pericia.mtBuff) ||
+                        Boolean(pericia.mtDebuff);
+
+                      return (
+                        <div key={pericia.id} className="flex flex-col">
+                          {/* Barra da Perícia (no estilo Tributo / Toggle) */}
+                          <div
+                            onClick={() => togglePericia(pericia.id)}
+                            style={
+                              pericia.active
+                                ? {
+                                    background:
+                                      "linear-gradient(135deg, #520917 0%, #8a112e 50%, #a8143c 80%, #5c0b1d 100%)",
+                                    boxShadow:
+                                      "0 8px 24px rgba(168, 20, 60, 0.35), inset 0 1px 0 rgba(255,255,255,0.2)",
+                                  }
+                                : {
+                                    background:
+                                      "linear-gradient(135deg, #141118 0%, #1c1622 60%, #131017 100%)",
+                                  }
+                            }
+                            className={`relative p-3.5 sm:p-4 border transition-all cursor-pointer select-none ${
+                              pericia.active
+                                ? "border-[#ff6b8b]/70 text-white"
+                                : "border-[#2e2633] hover:border-[#5e3244] text-[#d4d2dc]"
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span
+                                    className="font-mono font-extrabold text-sm sm:text-base uppercase tracking-wider text-white"
+                                    style={{
+                                      textShadow: "1px 1px 0 #000, 0 2px 6px rgba(0,0,0,0.85)",
+                                    }}
+                                  >
+                                    {pericia.name || "Perícia"}
+                                  </span>
+                                </div>
+
+                                <p className="mt-1.5 text-xs sm:text-[13px] text-white/90 font-medium leading-snug">
+                                  "{pericia.desc || "Sem descrição definida"}"
+                                </p>
+
+                                {/* Badges de Buffs e Debuffs em Dados */}
+                                <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                                  {pericia.fsBuff && (
+                                    <span className="px-2 py-0.5 text-[10px] font-mono font-bold uppercase tracking-wider bg-emerald-950/85 border border-emerald-400/70 text-emerald-300">
+                                      Físico (FS): +{pericia.fsBuff.toUpperCase()}
+                                    </span>
+                                  )}
+                                  {pericia.fsDebuff && (
+                                    <span className="px-2 py-0.5 text-[10px] font-mono font-bold uppercase tracking-wider bg-red-950/85 border border-red-400/70 text-red-300">
+                                      Físico (FS): -{pericia.fsDebuff.toUpperCase()}
+                                    </span>
+                                  )}
+                                  {pericia.mtBuff && (
+                                    <span className="px-2 py-0.5 text-[10px] font-mono font-bold uppercase tracking-wider bg-emerald-950/85 border border-emerald-400/70 text-emerald-300">
+                                      Mental (MT): +{pericia.mtBuff.toUpperCase()}
+                                    </span>
+                                  )}
+                                  {pericia.mtDebuff && (
+                                    <span className="px-2 py-0.5 text-[10px] font-mono font-bold uppercase tracking-wider bg-red-950/85 border border-red-400/70 text-red-300">
+                                      Mental (MT): -{pericia.mtDebuff.toUpperCase()}
+                                    </span>
+                                  )}
+                                  {!hasMods && (
+                                    <span className="text-[10px] font-mono text-white/50 italic">
+                                      Sem modificadores de dados configurados
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+
+                              {/* Controles Laterais: Switch visual + Botão Editar (somente Mestre) */}
+                              <div className="flex items-center gap-2 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    togglePericia(pericia.id);
+                                  }}
+                                  aria-pressed={pericia.active}
+                                  title={
+                                    pericia.active
+                                      ? "Desligar Perícia"
+                                      : "Ligar Perícia"
+                                  }
+                                  className={`w-12 h-6 flex items-center p-0.5 border transition-colors cursor-pointer ${
+                                    pericia.active
+                                      ? "bg-emerald-900/90 border-emerald-400 justify-end"
+                                      : "bg-[#09080c] border-[#3d3546] justify-start"
+                                  }`}
+                                >
+                                  <span
+                                    className={`w-4 h-4 transition-transform ${
+                                      pericia.active
+                                        ? "bg-emerald-300 shadow-[0_0_8px_#6ee7b7]"
+                                        : "bg-[#6c6675]"
+                                    }`}
+                                  />
+                                </button>
+
+                                {isMestreAuth && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setEditingPericiaId(
+                                        isEditingThis ? null : pericia.id,
+                                      );
+                                    }}
+                                    className="w-8 h-8 flex items-center justify-center bg-black/50 hover:bg-black/80 text-white/80 hover:text-white border border-white/20 cursor-pointer transition-colors"
+                                    title="Editar Perícia (Mestre)"
+                                  >
+                                    <Edit2 size={14} />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Painel de Edição Exclusivo do Mestre */}
+                          {isEditingThis && (
+                            <div className="bg-[#0e0c13] border-x border-b border-[#8f171c]/70 p-3.5 space-y-3">
+                              <div className="flex items-center justify-between border-b border-white/10 pb-1.5">
+                                <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-[#ff8085]">
+                                  Configuração da Perícia (Mestre)
+                                </span>
+                                <span className="text-[10px] font-mono text-gray-400">
+                                  Dados: 1D4 a 1D20
+                                </span>
+                              </div>
+
+                              <div>
+                                <label className="block text-[10px] font-mono uppercase text-gray-400 mb-1">
+                                  Nome da Perícia
+                                </label>
+                                <input
+                                  type="text"
+                                  className="input-dark !mb-0"
+                                  placeholder="Ex: Ladino"
+                                  value={pericia.name}
+                                  onChange={(e) =>
+                                    updatePericiaField(
+                                      pericia.id,
+                                      "name",
+                                      e.target.value,
+                                    )
+                                  }
+                                />
+                              </div>
+
+                              <div>
+                                <label className="block text-[10px] font-mono uppercase text-gray-400 mb-1">
+                                  Descrição / Condição de Ativação
+                                </label>
+                                <textarea
+                                  className="input-dark !mb-0"
+                                  rows={2}
+                                  placeholder='Ex: Quando nas sombras recebe buffs'
+                                  value={pericia.desc}
+                                  onChange={(e) =>
+                                    updatePericiaField(
+                                      pericia.id,
+                                      "desc",
+                                      e.target.value,
+                                    )
+                                  }
+                                />
+                              </div>
+
+                              {/* Seletores de Buff e Debuff em Dados para Físico e Mental */}
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div className="p-2.5 bg-[#14111a] border border-[#2b2333] space-y-2">
+                                  <div className="text-xs font-mono font-bold uppercase text-white flex items-center justify-between">
+                                    <span>Físico (FS)</span>
+                                    <span className="text-[10px] text-[#ff8085]">
+                                      Rolagem FS
+                                    </span>
+                                  </div>
+                                  <div className="grid grid-cols-2 gap-2">
+                                    <div>
+                                      <label className="block text-[10px] font-mono uppercase text-emerald-400 mb-1">
+                                        Buff (+Dado)
+                                      </label>
+                                      <select
+                                        value={pericia.fsBuff || ""}
+                                        onChange={(e) =>
+                                          updatePericiaField(
+                                            pericia.id,
+                                            "fsBuff",
+                                            e.target.value,
+                                          )
+                                        }
+                                        className="w-full h-8 bg-[#09080c] text-emerald-300 font-mono font-bold text-xs px-2 border border-emerald-500/40 outline-none cursor-pointer"
+                                      >
+                                        <option value="">Nenhum</option>
+                                        {VALID_PERICIA_DICE.filter(Boolean).map(
+                                          (d) => (
+                                            <option key={d} value={d}>
+                                              +{d.toUpperCase()}
+                                            </option>
+                                          ),
+                                        )}
+                                      </select>
+                                    </div>
+                                    <div>
+                                      <label className="block text-[10px] font-mono uppercase text-red-400 mb-1">
+                                        Debuff (-Dado)
+                                      </label>
+                                      <select
+                                        value={pericia.fsDebuff || ""}
+                                        onChange={(e) =>
+                                          updatePericiaField(
+                                            pericia.id,
+                                            "fsDebuff",
+                                            e.target.value,
+                                          )
+                                        }
+                                        className="w-full h-8 bg-[#09080c] text-red-300 font-mono font-bold text-xs px-2 border border-red-500/40 outline-none cursor-pointer"
+                                      >
+                                        <option value="">Nenhum</option>
+                                        {VALID_PERICIA_DICE.filter(Boolean).map(
+                                          (d) => (
+                                            <option key={d} value={d}>
+                                              -{d.toUpperCase()}
+                                            </option>
+                                          ),
+                                        )}
+                                      </select>
+                                    </div>
+                                  </div>
+                                </div>
+
+                                <div className="p-2.5 bg-[#14111a] border border-[#2b2333] space-y-2">
+                                  <div className="text-xs font-mono font-bold uppercase text-white flex items-center justify-between">
+                                    <span>Mental (MT)</span>
+                                    <span className="text-[10px] text-[#38bdf8]">
+                                      Rolagem MT
+                                    </span>
+                                  </div>
+                                  <div className="grid grid-cols-2 gap-2">
+                                    <div>
+                                      <label className="block text-[10px] font-mono uppercase text-emerald-400 mb-1">
+                                        Buff (+Dado)
+                                      </label>
+                                      <select
+                                        value={pericia.mtBuff || ""}
+                                        onChange={(e) =>
+                                          updatePericiaField(
+                                            pericia.id,
+                                            "mtBuff",
+                                            e.target.value,
+                                          )
+                                        }
+                                        className="w-full h-8 bg-[#09080c] text-emerald-300 font-mono font-bold text-xs px-2 border border-emerald-500/40 outline-none cursor-pointer"
+                                      >
+                                        <option value="">Nenhum</option>
+                                        {VALID_PERICIA_DICE.filter(Boolean).map(
+                                          (d) => (
+                                            <option key={d} value={d}>
+                                              +{d.toUpperCase()}
+                                            </option>
+                                          ),
+                                        )}
+                                      </select>
+                                    </div>
+                                    <div>
+                                      <label className="block text-[10px] font-mono uppercase text-red-400 mb-1">
+                                        Debuff (-Dado)
+                                      </label>
+                                      <select
+                                        value={pericia.mtDebuff || ""}
+                                        onChange={(e) =>
+                                          updatePericiaField(
+                                            pericia.id,
+                                            "mtDebuff",
+                                            e.target.value,
+                                          )
+                                        }
+                                        className="w-full h-8 bg-[#09080c] text-red-300 font-mono font-bold text-xs px-2 border border-red-500/40 outline-none cursor-pointer"
+                                      >
+                                        <option value="">Nenhum</option>
+                                        {VALID_PERICIA_DICE.filter(Boolean).map(
+                                          (d) => (
+                                            <option key={d} value={d}>
+                                              -{d.toUpperCase()}
+                                            </option>
+                                          ),
+                                        )}
+                                      </select>
+                                    </div>
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="flex items-center justify-end gap-2 pt-1">
+                                <button
+                                  type="button"
+                                  onClick={() => removePericia(pericia.id)}
+                                  className="px-3 py-1.5 bg-red-950/70 hover:bg-red-900 text-red-200 border border-red-600/50 text-xs font-mono font-bold uppercase tracking-wider cursor-pointer"
+                                >
+                                  Excluir Perícia
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingPericiaId(null)}
+                                  className="px-3 py-1.5 bg-[#1f1b24] hover:bg-[#2c2733] text-white border border-white/20 text-xs font-mono font-bold uppercase tracking-wider cursor-pointer"
+                                >
+                                  Concluir
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+
+                {isMestreAuth && (
+                  <button className="btn-add mt-3" onClick={addPericia}>
+                    + ADICIONAR PERÍCIA (MESTRE)
+                  </button>
+                )}
+              </div>
+            )}
 
             {!isRlMode && (
               <div className="section skills-section">
@@ -3583,6 +4188,7 @@ ON CONFLICT (id) DO UPDATE SET public = true;`}
                   editPlayerStatExact(player, stat, val);
                 }}
                 onUpdateStatusEffects={editPlayerStatusEffects}
+                onUpdatePericias={editPlayerPericias}
               />
             </div>
           )}

@@ -88,5 +88,55 @@ export function normalizeStatusEffects(raw: any): StatusEffectItem[] {
   return result;
 }
 
-export * from "./types/events";
+export interface PericiaItem {
+  id: string;
+  name: string;
+  desc: string;
+  active: boolean;
+  fsBuff: string;
+  fsDebuff: string;
+  mtBuff: string;
+  mtDebuff: string;
+}
 
+export const VALID_PERICIA_DICE = ["", "1d4", "1d6", "1d8", "1d10", "1d12", "1d20"] as const;
+
+export const DEFAULT_PERICIAS: PericiaItem[] = [
+  {
+    id: "pericia_ladino",
+    name: "Ladino",
+    desc: "Quando nas sombras recebe buffs",
+    active: false,
+    fsBuff: "1d4",
+    fsDebuff: "",
+    mtBuff: "",
+    mtDebuff: "",
+  },
+];
+
+export function normalizePericias(raw: any, fallback: PericiaItem[] = DEFAULT_PERICIAS): PericiaItem[] {
+  if (!Array.isArray(raw)) {
+    return fallback.map((item) => ({ ...item }));
+  }
+  const validSet = new Set<string>(VALID_PERICIA_DICE);
+  const sanitizeDie = (val: any): string => {
+    if (typeof val !== "string") return "";
+    const clean = val.trim().toLowerCase().replace(/^[+-]/, "");
+    return validSet.has(clean) ? clean : "";
+  };
+
+  return raw
+    .filter((item) => item && typeof item === "object")
+    .map((item, idx) => ({
+      id: typeof item.id === "string" && item.id.trim() ? item.id.trim() : `pericia_${idx}_${Date.now()}`,
+      name: typeof item.name === "string" ? item.name : "Nova Perícia",
+      desc: typeof item.desc === "string" ? item.desc : "",
+      active: Boolean(item.active),
+      fsBuff: sanitizeDie(item.fsBuff),
+      fsDebuff: sanitizeDie(item.fsDebuff),
+      mtBuff: sanitizeDie(item.mtBuff),
+      mtDebuff: sanitizeDie(item.mtDebuff),
+    }));
+}
+
+export * from "./types/events";
