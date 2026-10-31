@@ -12,6 +12,7 @@ import {
   EyeOff,
   PanelLeftClose,
   PanelLeftOpen,
+  FolderOpen,
 } from "lucide-react";
 import { GameMode } from "../types";
 import demologiaLogoUrl from "../assets/demologia_logo.png";
@@ -28,6 +29,7 @@ export interface NavigationSidebarProps {
   gameMode?: GameMode;
   onOpenModeModal?: () => void;
   isOnline?: boolean;
+  handoutsBadgeCount?: number;
 }
 
 export const NavigationSidebar = React.memo(function NavigationSidebar({
@@ -42,6 +44,7 @@ export const NavigationSidebar = React.memo(function NavigationSidebar({
   gameMode = "rl",
   onOpenModeModal,
   isOnline = false,
+  handoutsBadgeCount = 0,
 }: NavigationSidebarProps) {
   const isRlMode = gameMode === "rl";
   const [collapsed, setCollapsed] = useState(false);
@@ -119,6 +122,14 @@ export const NavigationSidebar = React.memo(function NavigationSidebar({
       icon: Dices,
       isActive: currentPage === "oraculo",
       onClick: () => setCurrentPage("oraculo"),
+    },
+    {
+      id: "handouts",
+      label: "Handouts",
+      icon: FolderOpen,
+      isActive: currentPage === "handouts",
+      badgeCount: handoutsBadgeCount > 0 ? handoutsBadgeCount : undefined,
+      onClick: () => setCurrentPage("handouts"),
     },
     {
       id: "chat",
@@ -321,6 +332,9 @@ export const NavigationSidebar = React.memo(function NavigationSidebar({
                             `}
                           />
                         )}
+                        {(item as any).badgeCount && collapsed && (
+                          <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-[#ef4444] shadow-[0_0_6px_#ef4444]" />
+                        )}
                       </div>
                       <span
                         className={`truncate text-xs tracking-wider transition-opacity duration-150 ${
@@ -330,6 +344,12 @@ export const NavigationSidebar = React.memo(function NavigationSidebar({
                         {item.label}
                       </span>
                     </div>
+
+                    {(item as any).badgeCount && !collapsed && (
+                      <span className="px-1.5 py-0.5 text-[10px] font-mono font-bold bg-[#8f171c] text-white border border-[#ff8085]/50 leading-none">
+                        {(item as any).badgeCount}
+                      </span>
+                    )}
                   </button>
 
                 </div>

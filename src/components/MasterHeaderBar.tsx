@@ -10,14 +10,16 @@ import {
   Flame,
   EyeOff,
   Menu,
+  FolderOpen,
 } from "lucide-react";
 import { GameMode } from "../types";
 
 export interface MasterHeaderBarProps {
-  activeTab: "fichas" | "ost" | "extras";
-  setActiveTab: (tab: "fichas" | "ost" | "extras") => void;
+  activeTab: "fichas" | "ost" | "extras" | "handouts";
+  setActiveTab: (tab: "fichas" | "ost" | "extras" | "handouts") => void;
   playersCount: number;
   extrasCount: number;
+  handoutsCount?: number;
   isOstPlaying: boolean;
   onRollInitiative?: () => void;
   onReturnToMainSheet: () => void;
@@ -34,6 +36,7 @@ export function MasterHeaderBar({
   setActiveTab,
   playersCount,
   extrasCount,
+  handoutsCount = 0,
   isOstPlaying,
   onReturnToMainSheet,
   onOpenMenu,
@@ -61,6 +64,12 @@ export function MasterHeaderBar({
       label: "Extras",
       icon: Files,
       count: extrasCount,
+    },
+    {
+      id: "handouts" as const,
+      label: "Handouts",
+      icon: FolderOpen,
+      count: handoutsCount,
     },
   ];
 

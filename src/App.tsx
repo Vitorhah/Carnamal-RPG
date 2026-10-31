@@ -184,6 +184,10 @@ import { DossierVariablesSection } from "./components/DossierVariablesSection";
 import { DossierInventorySection } from "./components/DossierInventorySection";
 import { NavigationSidebar } from "./components/NavigationSidebar";
 import { ChatContainer, clearMessages } from "./components/chat";
+import { HandoutsView } from "./components/HandoutsView";
+import { HandoutViewerModal } from "./components/HandoutViewerModal";
+import { HandoutNotificationToast } from "./components/HandoutNotificationToast";
+import { useHandoutsSync } from "./services/useHandoutsSync";
 
 export interface RollResultData {
   formula: string;
@@ -515,12 +519,13 @@ export default function App() {
   const [isMestreAuth, setIsMestreAuth] = useState(false);
   const [initiatives, setInitiatives] = useState<Record<string, number>>({});
   const [mestreTab, setMestreTab] = useState<
-    "fichas" | "ost" | "extras"
+    "fichas" | "ost" | "extras" | "handouts"
   >("fichas");
   const [mestreViewMode, setMestreViewMode] = useState<"grid" | "list">("grid");
   const [globalGridState, setGlobalGridState] = useState<any>({ objects: [] });
   const [deletingFichaId, setDeletingFichaId] = useState<string | null>(null);
   const [customStyle, setCustomStyle] = useState<any>({ backgroundUrl: null });
+  const [quickViewingHandoutId, setQuickViewingHandoutId] = useState<string | null>(null);
 
   // Sincronizador de Trilha Sonora Nativo via Supabase e Web Audio API
   const currentRoomId = useMemo(() => {
@@ -1335,7 +1340,7 @@ export default function App() {
   }, [userUid, isOnline]);
 
   useEffect(() => {
-    if (currentPage === "mestre" && userUid) {
+    if ((currentPage === "mestre" || isMestreAuth) && userUid) {
       const isSystemRecordId = (id?: string) => {
         if (!id) return true;
         return (
@@ -1344,10 +1349,13 @@ export default function App() {
           id.startsWith("OST_TRACKS_") ||
           id.startsWith("EXTRA_FICHA_") ||
           id.startsWith("CHAT_") ||
+          id.startsWith("HANDOUTS_INDIV_") ||
           id === "MASTER_STATE" ||
           id === "MASTER_EVENTS" ||
           id === "TABLETOP_GRID" ||
-          id === "CADERNO_CAMPO_SHARED"
+          id === "CADERNO_CAMPO_SHARED" ||
+          id === "HANDOUTS_MASTER" ||
+          id === "HANDOUTS_SHARED"
         );
       };
 
@@ -1360,10 +1368,13 @@ export default function App() {
           .not("id", "like", "OST_TRACKS_%")
           .not("id", "like", "EXTRA_FICHA_%")
           .not("id", "like", "CHAT_%")
+          .not("id", "like", "HANDOUTS_INDIV_%")
           .not("id", "eq", "MASTER_STATE")
           .not("id", "eq", "MASTER_EVENTS")
           .not("id", "eq", "TABLETOP_GRID")
           .not("id", "eq", "CADERNO_CAMPO_SHARED")
+          .not("id", "eq", "HANDOUTS_MASTER")
+          .not("id", "eq", "HANDOUTS_SHARED")
           .then(
             ({ data, error }) => {
               if (error) {
@@ -1437,7 +1448,38 @@ export default function App() {
         supabase.removeChannel(channel);
       };
     }
-  }, [currentPage, userUid]);
+  }, [currentPage, isMestreAuth, userUid]);
+
+  // Sistema de Handouts sincronizado com Supabase
+  const {
+    handouts,
+    folders: handoutFolders,
+    notification: handoutNotification,
+    setNotification: setHandoutNotification,
+    unreadCount: unreadHandoutsCount,
+    markAllHandoutsSeen,
+    handleSaveHandout,
+    handleDeleteHandout,
+    handleToggleRevealSecret,
+    handleQuickChangeVisibility,
+    handleCreateFolder,
+    handleDeleteFolder,
+  } = useHandoutsSync({
+    supabase,
+    userUid,
+    isMestreAuth,
+    isOnline,
+    players,
+  });
+
+  useEffect(() => {
+    if (
+      currentPage === "handouts" ||
+      (currentPage === "mestre" && mestreTab === "handouts")
+    ) {
+      markAllHandoutsSeen();
+    }
+  }, [currentPage, mestreTab, markAllHandoutsSeen]);
 
   const vibrate = (ms: number | number[] = 50) => {
     if (navigator.vibrate) navigator.vibrate(ms as any);
@@ -1957,7 +1999,7 @@ export default function App() {
   };
 
   const addPericia = () => {
-    if (!isMestreAuth) return;
+    if (!isMestreAuth && activeFichaId === "main") return;
     vibrate(40);
     const newId = `pericia_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     const newPericia: PericiaItem = {
@@ -1982,7 +2024,7 @@ export default function App() {
     field: keyof PericiaItem,
     val: any,
   ) => {
-    if (!isMestreAuth) return;
+    if (!isMestreAuth && activeFichaId === "main") return;
     setState((prev: any) => {
       const current = normalizePericias(prev.pericias);
       const next = current.map((p) =>
@@ -1993,7 +2035,7 @@ export default function App() {
   };
 
   const removePericia = (periciaId: string) => {
-    if (!isMestreAuth) return;
+    if (!isMestreAuth && activeFichaId === "main") return;
     vibrate(40);
     setState((prev: any) => {
       const current = normalizePericias(prev.pericias);
@@ -2978,6 +3020,7 @@ ON CONFLICT (id) DO UPDATE SET public = true;`}
           gameMode={activeMode}
           onOpenModeModal={isMestreAuth ? () => setShowModeModal(true) : undefined}
           isOnline={isOnline}
+          handoutsBadgeCount={!isMestreAuth ? unreadHandoutsCount : 0}
         />
 
       <main className="flex-1 min-w-0 w-full transition-all min-h-[100dvh] relative z-10 flex flex-col">
@@ -3284,7 +3327,7 @@ ON CONFLICT (id) DO UPDATE SET public = true;`}
                                   />
                                 </button>
 
-                                {isMestreAuth && (
+                                {(isMestreAuth || activeFichaId !== "main") && (
                                   <button
                                     type="button"
                                     onClick={(e) => {
@@ -3502,7 +3545,7 @@ ON CONFLICT (id) DO UPDATE SET public = true;`}
                   )}
                 </div>
 
-                {isMestreAuth && (
+                {(isMestreAuth || activeFichaId !== "main") && (
                   <button className="btn-add mt-3" onClick={addPericia}>
                     + ADICIONAR PERÍCIA (MESTRE)
                   </button>
@@ -4138,6 +4181,7 @@ ON CONFLICT (id) DO UPDATE SET public = true;`}
             setActiveTab={setMestreTab}
             playersCount={players.length}
             extrasCount={extraFichas.length}
+            handoutsCount={handouts.length}
             isOstPlaying={Boolean(playbackState?.is_playing)}
             onRollInitiative={handleRollAllInitiatives}
             onOpenMenu={() => setMenuOpen(true)}
@@ -4215,6 +4259,42 @@ ON CONFLICT (id) DO UPDATE SET public = true;`}
               />
             </div>
           )}
+
+          {mestreTab === "handouts" && (
+            <div className="animate-tab-fade pt-3">
+              <HandoutsView
+                handouts={handouts}
+                folders={handoutFolders}
+                isMestre={isMestreAuth}
+                userUid={userUid}
+                players={players}
+                onSaveHandout={handleSaveHandout}
+                onDeleteHandout={handleDeleteHandout}
+                onToggleRevealSecret={handleToggleRevealSecret}
+                onQuickChangeVisibility={handleQuickChangeVisibility}
+                onCreateFolder={handleCreateFolder}
+                onDeleteFolder={handleDeleteFolder}
+              />
+            </div>
+          )}
+        </div>
+      )}
+
+      {currentPage === "handouts" && (
+        <div className="animate-tab-fade min-h-[100dvh] w-full flex flex-col pt-14 lg:pt-6 pb-20">
+          <HandoutsView
+            handouts={handouts}
+            folders={handoutFolders}
+            isMestre={isMestreAuth}
+            userUid={userUid}
+            players={players}
+            onSaveHandout={handleSaveHandout}
+            onDeleteHandout={handleDeleteHandout}
+            onToggleRevealSecret={handleToggleRevealSecret}
+            onQuickChangeVisibility={handleQuickChangeVisibility}
+            onCreateFolder={handleCreateFolder}
+            onDeleteFolder={handleDeleteFolder}
+          />
         </div>
       )}
 
@@ -4323,6 +4403,40 @@ ON CONFLICT (id) DO UPDATE SET public = true;`}
         roll={lastRollResult}
         onDismiss={() => setLastRollResult(null)}
       />
+
+      {/* Notificação discreta quando um novo Handout é compartilhado ou segredo revelado */}
+      <HandoutNotificationToast
+        event={handoutNotification}
+        onDismiss={() => setHandoutNotification(null)}
+        onOpenHandout={(handoutId) => {
+          markAllHandoutsSeen();
+          setQuickViewingHandoutId(handoutId);
+        }}
+      />
+
+      {/* Visualizador rápido de Handout quando aberto direto pela notificação */}
+      {quickViewingHandoutId && (
+        <HandoutViewerModal
+          handout={
+            handouts.find((h) => h.id === quickViewingHandoutId) || null
+          }
+          folderName={
+            handouts.find((h) => h.id === quickViewingHandoutId)?.folderId
+              ? handoutFolders.find(
+                  (f) =>
+                    f.id ===
+                    handouts.find((h) => h.id === quickViewingHandoutId)
+                      ?.folderId
+                )?.name
+              : undefined
+          }
+          isMestre={isMestreAuth}
+          onClose={() => setQuickViewingHandoutId(null)}
+          onToggleRevealSecret={
+            isMestreAuth ? handleToggleRevealSecret : undefined
+          }
+        />
+      )}
     </div>
   );
 }
