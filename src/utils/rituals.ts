@@ -368,6 +368,7 @@ export interface RitualCapacityState {
   intValue: number;
   multiplier: 1 | 2;
   isOculto: boolean;
+  unlimited?: boolean;
   canAdd: boolean;
   isAtLimit: boolean;
   isOverLimit: boolean;
@@ -375,21 +376,37 @@ export interface RitualCapacityState {
 
 export function getRitualCapacityState(
   rituals: unknown,
-  variables?: Record<string, number> | null,
-  profile?: CharacterProfileId | string | null
+  variables?: Record<string, number | string> | null,
+  profile?: CharacterProfileId | string | null,
+  options?: { unlimited?: boolean }
 ): RitualCapacityState {
   const count = Array.isArray(rituals) ? rituals.length : 0;
-  const intValue = extractIntAttribute(variables);
+  const intValue = extractIntAttribute(variables as Record<string, number> | null | undefined);
   const normalizedProfile = normalizeCharacterProfile(profile);
   const isOculto = normalizedProfile === "oculto";
   const multiplier: 1 | 2 = isOculto ? 2 : 1;
   const limit = Math.max(0, intValue * multiplier);
+  const unlimited = Boolean(options?.unlimited);
+  if (unlimited) {
+    return {
+      count,
+      limit,
+      intValue,
+      multiplier,
+      isOculto,
+      unlimited: true,
+      canAdd: true,
+      isAtLimit: false,
+      isOverLimit: false,
+    };
+  }
   return {
     count,
     limit,
     intValue,
     multiplier,
     isOculto,
+    unlimited: false,
     canAdd: count < limit,
     isAtLimit: count === limit,
     isOverLimit: count > limit,

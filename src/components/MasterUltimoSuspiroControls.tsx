@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { memo, useEffect, useState } from "react";
 import { HeartPulse, Skull, FastForward } from "lucide-react";
 import {
   ULTIMO_SUSPIRO_MAX_FAILURES,
@@ -16,7 +16,22 @@ export interface MasterUltimoSuspiroControlsProps {
   onRevive?: (targetHp: number) => void;
 }
 
-export const MasterUltimoSuspiroControls: React.FC<MasterUltimoSuspiroControlsProps> = ({
+const areMasterUltimoSuspiroPropsEqual = (
+  prev: MasterUltimoSuspiroControlsProps,
+  next: MasterUltimoSuspiroControlsProps,
+): boolean =>
+  prev.maxHp === next.maxHp &&
+  prev.characterName === next.characterName &&
+  prev.isMaster === next.isMaster &&
+  prev.compact === next.compact &&
+  prev.onAdvanceTurn === next.onAdvanceTurn &&
+  prev.onFinalizeDeath === next.onFinalizeDeath &&
+  prev.onRevive === next.onRevive &&
+  prev.ultimoSuspiro.status === next.ultimoSuspiro.status &&
+  prev.ultimoSuspiro.failures === next.ultimoSuspiro.failures &&
+  prev.ultimoSuspiro.maxFailures === next.ultimoSuspiro.maxFailures;
+
+const MasterUltimoSuspiroControlsBase: React.FC<MasterUltimoSuspiroControlsProps> = ({
   ultimoSuspiro,
   maxHp,
   characterName,
@@ -131,3 +146,8 @@ export const MasterUltimoSuspiroControls: React.FC<MasterUltimoSuspiroControlsPr
     </div>
   );
 };
+
+export const MasterUltimoSuspiroControls = memo(
+  MasterUltimoSuspiroControlsBase,
+  areMasterUltimoSuspiroPropsEqual,
+);

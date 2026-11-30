@@ -7,10 +7,11 @@ import {
   summarizeMasterPush,
 } from "./masterDataPush";
 
-test("extractDefaultSixStatuses reads only the 4 core Carnamal attributes and ignores extra variables", () => {
+test("extractDefaultSixStatuses reads only the 5 core attributes (VIT, SAN, OCU, FS, MT) and ignores extra variables", () => {
   const extracted = extractDefaultSixStatuses({
     SAN: 4,
     VIT: 6,
+    OCU: 3,
     FS: "1d10",
     MT: "1d8",
     AGL: 3,
@@ -18,9 +19,10 @@ test("extractDefaultSixStatuses reads only the 4 core Carnamal attributes and ig
     CORAGEM: 12,
   });
 
-  assert.deepEqual(Object.keys(extracted).sort(), ["FS", "MT", "SAN", "VIT"]);
+  assert.deepEqual(Object.keys(extracted).sort(), ["FS", "MT", "OCU", "SAN", "VIT"]);
   assert.equal(extracted.VIT, 6);
   assert.equal(extracted.SAN, 4);
+  assert.equal(extracted.OCU, 3);
   assert.equal(extracted.FS, "1d10");
   assert.equal(extracted.MT, "1d8");
   assert.equal((extracted as any).SORTE, undefined);
@@ -59,6 +61,7 @@ test("applyMasterDataToSheetState applies Skill, Tributo, and 4 Carnamal statuse
       statuses: {
         VIT: 3,
         SAN: 3,
+        OCU: 2,
         FS: "1d8",
         MT: "1d12",
       },
@@ -109,7 +112,7 @@ test("applyMasterDataToSheetState clamps current stats if max decreases and supp
   };
 
   const next = applyMasterDataToSheetState(initial, {
-    statuses: { VIT: 1, SAN: 1, FS: "1d4", MT: "1d4" },
+    statuses: { VIT: 1, SAN: 1, OCU: 1, FS: "1d4", MT: "1d4" },
   });
 
   assert.equal(next.hp.max, 26);
@@ -128,7 +131,7 @@ test("applyMasterDataToSheetState clamps current stats if max decreases and supp
 test("summarizeMasterPush formats readable description", () => {
   const text = summarizeMasterPush({
     skill: { name: "Eco", cost: 1, desc: "", test: "", damage: "", needsTest: false },
-    statuses: { VIT: 1, SAN: 1, FS: "1d4", MT: "1d4" },
+    statuses: { VIT: 1, SAN: 1, OCU: 1, FS: "1d4", MT: "1d4" },
   });
   assert.equal(text, 'Skill "Eco", Status Padrões');
 });
@@ -141,19 +144,20 @@ test("applyMasterDataToSheetState clamps numeric pushed statuses to the sheet LV
     hp: { current: 26, max: 26 },
     pe: { current: 7, max: 7 },
     sm: { current: 34, max: 34 },
-    variables: { VIT: 1, SAN: 1, FS: "1d4", MT: "1d4" },
+    variables: { VIT: 1, SAN: 1, OCU: 1, FS: "1d4", MT: "1d4" },
     skills: [],
     tributo: { name: "", desc: "", passivo: "", ativo: "" },
   };
 
   const next = applyMasterDataToSheetState(initial, {
-    statuses: { SAN: 2, VIT: 4, FS: "1d12", MT: "1d10" },
+    statuses: { SAN: 2, VIT: 4, OCU: 5, FS: "1d12", MT: "1d10" },
   });
 
   // At LV 1, base numeric attribute cap is 3
   assert.equal(next.lv, 1);
   assert.equal(next.variables.SAN, 2);
   assert.equal(next.variables.VIT, 3);
+  assert.equal(next.variables.OCU, 3);
   assert.equal(next.variables.FS, "1d12");
   assert.equal(next.variables.MT, "1d10");
 });

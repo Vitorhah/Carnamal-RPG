@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { memo, useState, useEffect, useRef } from 'react';
 import { evaluateStatExpression } from '../utils/statMath';
 
 export interface StatMathInputProps {
@@ -13,7 +13,7 @@ export interface StatMathInputProps {
   disabled?: boolean;
 }
 
-export const StatMathInput: React.FC<StatMathInputProps> = ({
+const StatMathInputBase: React.FC<StatMathInputProps> = ({
   value,
   onSave,
   className = '',
@@ -122,4 +122,5 @@ export const StatMathInput: React.FC<StatMathInputProps> = ({
   );
 };
 
+export const StatMathInput = memo(StatMathInputBase);
 export default StatMathInput;

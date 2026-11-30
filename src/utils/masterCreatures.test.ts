@@ -18,6 +18,7 @@ import {
   getCreatureFolderPathLabel,
   getCreatureFolderStats,
   linkLibrarySkillToCreature,
+  normalizeCreatureRecord,
   removeSkillFromCreature,
   renameCreatureFolderEntry,
   resolveCreatureSkills,
@@ -315,4 +316,46 @@ test("toCreatureSummary preserves Profile block fields (lv, affiliations, rich d
   assert.equal(summary.peMax, 15); // 5 + 2*3 + 2*2
   assert.equal(summary.smMax, 38); // 30 + 2*4
 });
+
+test("Creatures default to DM mode (hideDmSections: false) and persist/propagate hideDmSections cleanly", () => {
+  const defaultCreature = createNewCreatureDraft("m1", null, {
+    name: "Espectro Padrão",
+  });
+  assert.equal(defaultCreature.hideDmSections, false);
+  const defaultInvoked = buildInvokedSessionSheetFromCreature(
+    defaultCreature,
+    [],
+    [],
+  );
+  assert.equal(defaultInvoked.hideDmSections, false);
+
+  const playerStyleCreature = createNewCreatureDraft("m1", null, {
+    name: "Infiltrado",
+    hideDmSections: true,
+  });
+  assert.equal(playerStyleCreature.hideDmSections, true);
+  const statusBlock = playerStyleCreature.sheetBlocks.find(
+    (b) => b.type === "status",
+  );
+  assert.equal(statusBlock?.hideDmSections, true);
+
+  // Round-trip via normalizeCreatureRecord without top-level hideDmSections (simulating Supabase JSONB load)
+  const reloaded = normalizeCreatureRecord(
+    {
+      ...playerStyleCreature,
+      hideDmSections: undefined,
+    },
+    "m1",
+  );
+  assert.ok(reloaded);
+  assert.equal(reloaded.hideDmSections, true);
+
+  const playerStyleInvoked = buildInvokedSessionSheetFromCreature(
+    reloaded,
+    [],
+    [],
+  );
+  assert.equal(playerStyleInvoked.hideDmSections, true);
+});
+
 

@@ -19,10 +19,12 @@ import { normalizeRitualAffiliations } from "./rituals";
 import { stripCreatureRichTextForPreview } from "./creatureRichText";
 import {
   CURRENT_CREATURE_SHEET_VERSION,
+  applyCreatureHideDmSectionsToBlocks,
   buildDefaultCreatureSheetBlocks,
   normalizeCreatureModes,
   normalizeCreatureRitualRefs,
   normalizeCreatureSheetBlocks,
+  resolveCreatureHideDmSections,
   resolveCreatureRituals,
 } from "./creatureBlocks";
 
@@ -247,7 +249,15 @@ export function normalizeCreatureRecord(
   const rituals = normalizeCreatureRitualRefs(obj.rituals);
   const modes = normalizeCreatureModes(obj.modes);
   const rawBlocks = obj.sheetBlocks ?? obj.sheet_blocks;
-  const sheetBlocks = normalizeCreatureSheetBlocks(rawBlocks);
+  const rawNormalizedBlocks = normalizeCreatureSheetBlocks(rawBlocks);
+  const hideDmSections = resolveCreatureHideDmSections(
+    obj.hideDmSections ?? obj.hide_dm_sections,
+    rawNormalizedBlocks,
+  );
+  const sheetBlocks = applyCreatureHideDmSectionsToBlocks(
+    rawNormalizedBlocks,
+    hideDmSections,
+  );
   const rawVersion = Number(obj.sheetVersion ?? obj.sheet_version);
   const sheetVersion =
     Number.isFinite(rawVersion) && rawVersion >= 1
@@ -293,6 +303,7 @@ export function normalizeCreatureRecord(
     modes,
     sheetBlocks,
     sheetVersion,
+    hideDmSections,
     legacyExtraId:
       typeof obj.legacyExtraId === "string" && obj.legacyExtraId.trim()
         ? obj.legacyExtraId.trim()
@@ -318,13 +329,18 @@ export function createNewCreatureDraft(
   const skills = normalizeCreatureSkills(overrides.skills ?? []);
   const rituals = normalizeCreatureRitualRefs(overrides.rituals ?? []);
   const modes = normalizeCreatureModes(overrides.modes ?? []);
-  const sheetBlocks =
+  const hideDmSections = Boolean(overrides.hideDmSections);
+  const rawSheetBlocks =
     overrides.sheetBlocks && overrides.sheetBlocks.length > 0
       ? normalizeCreatureSheetBlocks(overrides.sheetBlocks)
       : buildDefaultCreatureSheetBlocks({
           includeRituals: rituals.length > 0,
           includeModes: modes.length > 0,
         });
+  const sheetBlocks = applyCreatureHideDmSectionsToBlocks(
+    rawSheetBlocks,
+    hideDmSections,
+  );
 
   return {
     id: overrides.id || createCreatureId(),
@@ -343,6 +359,7 @@ export function createNewCreatureDraft(
     skillsCount: skills.length,
     rituals,
     modes,
+    hideDmSections,
     sheetBlocks,
     sheetVersion: overrides.sheetVersion ?? CURRENT_CREATURE_SHEET_VERSION,
     legacyExtraId: overrides.legacyExtraId ?? null,
@@ -944,6 +961,7 @@ export function buildInvokedSessionSheetFromCreature(
     pdis: sheetPdis,
     rituals: resolvedRituals,
     profile: DEFAULT_CHARACTER_PROFILE,
+    hideDmSections: Boolean(creature.hideDmSections),
     synchronized: true,
     sourceCreatureId: creature.id,
     invokedAt: Date.now(),

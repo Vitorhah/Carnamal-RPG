@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { memo, useEffect, useRef, useState } from "react";
 import { Check, Minus, Plus } from "lucide-react";
 import {
   getAttributeLimitForLevel,
@@ -16,7 +16,7 @@ export interface SheetLevelControlProps {
   isRlMode?: boolean;
 }
 
-export const SheetLevelControl: React.FC<SheetLevelControlProps> = ({
+const SheetLevelControlBase: React.FC<SheetLevelControlProps> = ({
   lv,
   variables,
   profile,
@@ -266,4 +266,5 @@ export const SheetLevelControl: React.FC<SheetLevelControlProps> = ({
   );
 };
 
+export const SheetLevelControl = memo(SheetLevelControlBase);
 export default SheetLevelControl;

@@ -17,6 +17,7 @@ interface UseRitualModalProps {
   onCastTest: (ritual: RitualItem) => void;
   onRollDamage: (ritual: RitualItem) => void;
   onClose: () => void;
+  resourceLabel?: "PE" | "SM";
 }
 
 export const UseRitualModal: React.FC<UseRitualModalProps> = React.memo(
@@ -27,6 +28,7 @@ export const UseRitualModal: React.FC<UseRitualModalProps> = React.memo(
     onCastTest,
     onRollDamage,
     onClose,
+    resourceLabel = "PE",
   }) {
   return (
     <MotionModalBackdrop
@@ -138,7 +140,9 @@ export const UseRitualModal: React.FC<UseRitualModalProps> = React.memo(
             onClick={() => onCastTest(ritual)}
           >
             {lastOutcome ? "REPETIR TESTE" : "TESTE 2D6+OCU"}{" "}
-            {ritual.cost > 0 ? `(-${ritual.cost} PE)` : "(0 PE)"}
+            {ritual.cost > 0
+              ? `(-${ritual.cost} ${resourceLabel})`
+              : `(0 ${resourceLabel})`}
           </button>
 
           {ritual.damage.trim() !== "" && (
@@ -154,7 +158,7 @@ export const UseRitualModal: React.FC<UseRitualModalProps> = React.memo(
               className="flex-1 min-h-[44px] bg-gradient-to-r from-[#900] to-[var(--blood-red)] text-white hover:brightness-125 disabled:opacity-40 disabled:cursor-not-allowed uppercase font-bold text-xs tracking-wider rounded-none py-3 px-2 transition-[filter,opacity] duration-150 border-none cursor-pointer touch-manipulation"
               onClick={() => onRollDamage(ritual)}
             >
-              ROLA DANO (0 PE)
+              ROLA DANO (0 {resourceLabel})
             </button>
           )}
         </div>

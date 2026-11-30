@@ -17,8 +17,8 @@ import {
 import { evaluateDiceFormula } from "./diceFormula";
 
 test("normalizePdis sanitizes valid/invalid dice, flat values, and fallback cleanly", () => {
-  assert.equal(DEMOLOGIA_STAT_KEYS.length, 4);
-  assert.deepEqual([...DEMOLOGIA_STAT_KEYS], ["VIT", "SAN", "FS", "MT"]);
+  assert.equal(DEMOLOGIA_STAT_KEYS.length, 5);
+  assert.deepEqual([...DEMOLOGIA_STAT_KEYS], ["VIT", "SAN", "OCU", "FS", "MT"]);
   const fromFallback = normalizePdis(undefined, DEFAULT_PDIS);
   assert.equal(fromFallback.length, 1);
   assert.equal(fromFallback[0].id, "pdi_ladino");

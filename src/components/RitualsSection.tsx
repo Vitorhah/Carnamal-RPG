@@ -53,6 +53,7 @@ interface RitualsSectionProps {
   onOpenUseModal: (id: number) => void;
   onQuickTest: (ritual: RitualItem) => void;
   onQuickDamage: (ritual: RitualItem) => void;
+  resourceLabel?: "PE" | "SM";
 }
 
 export const RitualsSection: React.FC<RitualsSectionProps> = React.memo(
@@ -70,10 +71,14 @@ export const RitualsSection: React.FC<RitualsSectionProps> = React.memo(
     onOpenUseModal,
     onQuickTest,
     onQuickDamage,
+    resourceLabel = "PE",
   }) {
-  const limitFormulaHint = capacity.isOculto
-    ? `Perfil Oculto ativo: INT (${capacity.intValue}) × 2 = ${capacity.limit}`
-    : `Padrão: INT (${capacity.intValue}) × 1 = ${capacity.limit}`;
+  const isUnlimited = Boolean(capacity.unlimited);
+  const limitFormulaHint = isUnlimited
+    ? "Sem limite de INT neste modo"
+    : capacity.isOculto
+      ? `Perfil Oculto ativo: INT (${capacity.intValue}) × 2 = ${capacity.limit}`
+      : `Padrão: INT (${capacity.intValue}) × 1 = ${capacity.limit}`;
 
   return (
     <div
@@ -85,25 +90,31 @@ export const RitualsSection: React.FC<RitualsSectionProps> = React.memo(
         <div className="ml-auto flex items-center gap-2 shrink-0">
           <span
             data-testid="rituals-counter"
-            data-over-limit={capacity.isOverLimit ? "true" : "false"}
-            title={`Rituais armazenados / Limite (${limitFormulaHint})`}
+            data-over-limit={!isUnlimited && capacity.isOverLimit ? "true" : "false"}
+            title={
+              isUnlimited
+                ? `Rituais armazenados (${capacity.count})`
+                : `Rituais armazenados / Limite (${limitFormulaHint})`
+            }
             className={`inline-flex items-center gap-1.5 px-2 py-0.5 font-mono text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.14em] tabular-nums border rounded-none select-none ${
-              capacity.isOverLimit
+              !isUnlimited && capacity.isOverLimit
                 ? "bg-amber-950/80 border-amber-500/80 text-amber-300"
-                : capacity.isAtLimit && capacity.limit > 0
+                : !isUnlimited && capacity.isAtLimit && capacity.limit > 0
                   ? "bg-[#1a1014] border-[#52242c] text-[#f3c6cc]"
                   : "bg-[#111118] border-[#262634] text-[#b4b5c2]"
             }`}
           >
-            {capacity.isOverLimit && <AlertTriangle size={11} />}
+            {!isUnlimited && capacity.isOverLimit && <AlertTriangle size={11} />}
             <span>
-              {capacity.count} / {capacity.limit}
+              {isUnlimited
+                ? `${capacity.count}`
+                : `${capacity.count} / ${capacity.limit}`}
             </span>
           </span>
         </div>
       </div>
 
-      {capacity.isOverLimit && (
+      {!isUnlimited && capacity.isOverLimit && (
         <div
           data-testid="rituals-over-limit-banner"
           className="mb-3 px-3 py-2 bg-[#1c1208]/90 border border-amber-500/75 text-amber-200 font-mono text-[11px] leading-snug flex items-start gap-2 rounded-none"
@@ -171,7 +182,10 @@ export const RitualsSection: React.FC<RitualsSectionProps> = React.memo(
                       >
                         ·
                       </span>
-                      <div className="skill-cost">{ritual.cost}PE</div>
+                      <div className="skill-cost">
+                        {ritual.cost}
+                        {resourceLabel}
+                      </div>
                     </div>
                   </div>
 
@@ -239,6 +253,7 @@ export const RitualsSection: React.FC<RitualsSectionProps> = React.memo(
                   >
                     <RitualFormFields
                       ritual={ritual}
+                      resourceLabel={resourceLabel}
                       onChange={(field, value) =>
                         onUpdateRitual(ritual.id, field, value)
                       }
@@ -299,9 +314,11 @@ export const RitualsSection: React.FC<RitualsSectionProps> = React.memo(
         disabled={!capacity.canAdd}
         onClick={onAddRitual}
         title={
-          capacity.canAdd
-            ? `Adicionar novo ritual (${capacity.count}/${capacity.limit})`
-            : `Limite de rituais atingido (${capacity.count}/${capacity.limit} · ${limitFormulaHint})`
+          isUnlimited
+            ? "Adicionar novo ritual"
+            : capacity.canAdd
+              ? `Adicionar novo ritual (${capacity.count}/${capacity.limit})`
+              : `Limite de rituais atingido (${capacity.count}/${capacity.limit} · ${limitFormulaHint})`
         }
         className="btn-add disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:border-[#2a2a36] disabled:hover:text-[#9b9caa] gap-1.5"
       >

@@ -1159,7 +1159,14 @@ export function MasterPlayersView({
                 const smMax = p.sm?.max ?? p.san?.max ?? 100;
                 const smPct = Math.max(0, Math.min(100, (smCurrent / smMax) * 100)) || 0;
 
-                const isPlayerRl = (playerModes[p.id] || currentGlobalMode) === "rl";
+                const effectiveParticipantMode: GameMode =
+                  playerModes[p.id] ??
+                  (p.isExtraSheet
+                    ? p.hideDmSections
+                      ? "rl"
+                      : "demologia"
+                    : currentGlobalMode);
+                const isPlayerRl = effectiveParticipantMode === "rl";
                 const ultimoSuspiro = normalizeUltimoSuspiroState(p.ultimoSuspiro, hpCurrent);
                 const isDead = ultimoSuspiro.status === "dead";
                 const isActiveTurn =
@@ -1249,13 +1256,13 @@ export function MasterPlayersView({
                           type="button"
                           onClick={() => onTogglePlayerMode && onTogglePlayerMode(p.id)}
                           className={`text-[9px] uppercase font-bold px-1 py-0.2 rounded-none border transition-colors cursor-pointer ${
-                            (playerModes[p.id] || currentGlobalMode) === "rl"
+                            isPlayerRl
                               ? "bg-purple-950/40 text-purple-200 border-purple-400/50 hover:bg-purple-900/50 shadow-[0_0_6px_rgba(168,85,247,0.2)]"
                               : "bg-[#8f171c]/20 text-[#ff7076] border-[#8f171c]/40 hover:bg-[#8f171c]/35"
                           }`}
-                          title="Clique para alternar o modo deste jogador"
+                          title="Clique para alternar o modo deste participante"
                         >
-                          {(playerModes[p.id] || currentGlobalMode) === "rl" ? "Real L" : "Demologia"}
+                          {isPlayerRl ? "Real L" : "Demologia"}
                         </button>
                       </div>
                       {Array.isArray(p.statusEffects) && p.statusEffects.length > 0 && (
@@ -1386,14 +1393,14 @@ export function MasterPlayersView({
                     {isPlayerRl ? (
                       <td className="py-3 px-3 sm:px-4">
                         <div className="flex items-center justify-between text-[11px] text-[#9ca3af] mb-1">
-                          <span className="text-[#38bdf8] font-bold flex items-center gap-1">
+                          <span className="text-[#c084fc] font-bold flex items-center gap-1">
                             <Brain size={11} /> SN
                           </span>
                           <span>{smCurrent}/{smMax}</span>
                         </div>
                         <div className="h-1.5 w-full bg-[#181820] border border-[#242430] overflow-hidden mb-1.5">
                           <div
-                            className="h-full bg-gradient-to-r from-[#0284c7] to-[#00a8ff] shadow-[0_0_8px_rgba(0,168,255,0.45)] transition-all duration-200"
+                            className="h-full bg-gradient-to-r from-[#3b0764] via-[#6b21a8] to-[#9333ea] shadow-[0_0_8px_rgba(126,34,206,0.55)] transition-all duration-200"
                             style={{ width: `${smPct}%` }}
                           />
                         </div>
@@ -1411,7 +1418,7 @@ export function MasterPlayersView({
                             onSave={(val) =>
                               onUpdateStat(p, "sm", val, p.isExtraSheet, p.rawExtraSheetId)
                             }
-                            className="w-12 h-6 bg-[#0c0c10] border-y border-[#202028] text-center text-xs text-white font-bold outline-none focus:border-[#00a8ff]"
+                            className="w-12 h-6 bg-[#0c0c10] border-y border-[#202028] text-center text-xs text-white font-bold outline-none focus:border-[#9333ea]"
                           />
                           <button
                             type="button"
@@ -1580,7 +1587,14 @@ export function MasterPlayersView({
         const smMax = p.sm?.max ?? p.san?.max ?? 100;
         const smPct = Math.max(0, Math.min(100, (smCurrent / smMax) * 100)) || 0;
 
-        const isPlayerRl = (playerModes[p.id] || currentGlobalMode) === "rl";
+        const effectiveParticipantMode: GameMode =
+          playerModes[p.id] ??
+          (p.isExtraSheet
+            ? p.hideDmSections
+              ? "rl"
+              : "demologia"
+            : currentGlobalMode);
+        const isPlayerRl = effectiveParticipantMode === "rl";
         const ultimoSuspiro = normalizeUltimoSuspiroState(p.ultimoSuspiro, hpCurrent);
         const isDead = ultimoSuspiro.status === "dead";
         const isActiveTurn =
@@ -1695,13 +1709,13 @@ export function MasterPlayersView({
                       type="button"
                       onClick={() => onTogglePlayerMode && onTogglePlayerMode(p.id)}
                       className={`text-[9px] uppercase font-bold px-1.5 py-0.2 rounded-none border transition-colors cursor-pointer shrink-0 ${
-                        (playerModes[p.id] || currentGlobalMode) === "rl"
+                        isPlayerRl
                           ? "bg-purple-950/40 text-purple-200 border-purple-400/50 hover:bg-purple-900/50 shadow-[0_0_6px_rgba(168,85,247,0.2)]"
                           : "bg-[#8f171c]/20 text-[#ff7076] border-[#8f171c]/40 hover:bg-[#8f171c]/35"
                       }`}
-                      title="Alternar modo deste jogador (Demologia / Real L)"
+                      title="Alternar modo deste participante (Demologia / Real L)"
                     >
-                      {(playerModes[p.id] || currentGlobalMode) === "rl" ? "Real L" : "Demologia"}
+                      {isPlayerRl ? "Real L" : "Demologia"}
                     </button>
                     </div>
                   </div>
@@ -1821,16 +1835,16 @@ export function MasterPlayersView({
 
                 {/* Se RL: SN; Se Demologia: PE */}
                 {isPlayerRl ? (
-                  <div className="bg-[#101015] border border-[#00a8ff]/35 outline outline-1 outline-[#181820] rounded-none p-2">
+                  <div className="bg-[#120e1a] border border-[#7e22ce]/45 outline outline-1 outline-[#181820] rounded-none p-2">
                     <div className="flex items-center justify-between text-[10px] text-[#9ca3af] mb-1 font-bold uppercase tracking-wider">
-                      <span className="text-[#38bdf8] flex items-center gap-1">
+                      <span className="text-[#c084fc] flex items-center gap-1">
                         <Brain size={10} /> SN
                       </span>
                       <span>{smCurrent}/{smMax}</span>
                     </div>
                     <div className="h-1.5 bg-[#181820] border border-[#242430] overflow-hidden mb-2">
                       <div
-                        className="h-full bg-gradient-to-r from-[#0284c7] to-[#00a8ff] shadow-[0_0_8px_rgba(0,168,255,0.45)] transition-all duration-200"
+                        className="h-full bg-gradient-to-r from-[#3b0764] via-[#6b21a8] to-[#9333ea] shadow-[0_0_8px_rgba(126,34,206,0.55)] transition-all duration-200"
                         style={{ width: `${smPct}%` }}
                       />
                     </div>
@@ -1848,7 +1862,7 @@ export function MasterPlayersView({
                         onSave={(val) =>
                           onUpdateStat(p, "sm", val, p.isExtraSheet, p.rawExtraSheetId)
                         }
-                        className="w-10 h-6 bg-[#0c0c10] border-y border-[#202028] text-white text-xs font-bold text-center py-0.5 rounded-none outline-none focus:border-[#00a8ff]"
+                        className="w-10 h-6 bg-[#0c0c10] border-y border-[#202028] text-white text-xs font-bold text-center py-0.5 rounded-none outline-none focus:border-[#9333ea]"
                       />
                       <button
                         type="button"

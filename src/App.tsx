@@ -21,6 +21,8 @@ import {
   Radio,
   RefreshCw,
   ArrowLeft,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import { supabase, supabaseUrl, supabaseAnonKey } from "./lib/supabase";
 import { MusicSync, PlaybackState, Track } from "./services/musicSync";
@@ -35,10 +37,14 @@ import { NavigationSidebar } from "./components/NavigationSidebar";
 import { clearMessages } from "./components/chat/chatStorage";
 import { HandoutNotificationToast } from "./components/HandoutNotificationToast";
 import { RollNotificationToast, RollToastData } from "./components/RollNotificationToast";
-import { StatusPostIt } from "./components/StatusPostIts";
+import { SheetHud } from "./components/SheetHud";
 import { LazyModuleBoundary } from "./components/LazyModuleBoundary";
 import { isSystemRecordId } from "./utils/handoutsLogic";
-import { splitStatusEffectsForHud, StatusEffect } from "./utils/statusEffects";
+import {
+  areStatusEffectsEqual,
+  EMPTY_STATUS_EFFECTS,
+  StatusEffect,
+} from "./utils/statusEffects";
 import {
   evaluateDiceFormula,
   getDefaultAttributeRollFormula,
@@ -97,10 +103,7 @@ import {
   sanitizeImportedSheetJson,
   sanitizeRollHistoryHtml,
 } from "./utils/security";
-import { SheetLevelControl } from "./components/SheetLevelControl";
-import { UltimoSuspiroBadge } from "./components/UltimoSuspiroBadge";
 import { UltimoSuspiroMinigameModal } from "./components/UltimoSuspiroMinigameModal";
-import { MasterUltimoSuspiroControls } from "./components/MasterUltimoSuspiroControls";
 import { PdiSection } from "./components/PdiSection";
 import { PdiEditorModal } from "./components/PdiEditorModal";
 import {
@@ -150,7 +153,6 @@ import {
   advanceUltimoSuspiroTurn,
   applySurvivalTestResult,
   canCharacterAct,
-  canTriggerSurvivalTest,
   CoinSide,
   createDefaultUltimoSuspiroState,
   extractVitAttribute,
@@ -355,6 +357,7 @@ export const calculateMaxStats = (variables: Record<string, number | string> = {
 const defaultInitialVariables: Record<string, number | string> = {
   VIT: 1,
   SAN: 1,
+  OCU: 1,
   FS: "1d4",
   MT: "1d4",
 };
@@ -399,7 +402,7 @@ const defaultState = {
   },
   inventory: ["", "", "", "", "", ""],
   history: [] as string[],
-  statusEffects: [] as StatusEffect[],
+  statusEffects: EMPTY_STATUS_EFFECTS,
   customFormulas: [] as CustomRollFormula[],
   ultimoSuspiro: createDefaultUltimoSuspiroState(),
   pdis: DEFAULT_PDIS,
@@ -534,6 +537,15 @@ export default function App() {
       ? mainState
       : extraFichas.find((f) => f.id === effectiveActiveFichaId) || mainState;
 
+  const stableUltimoSuspiro = useMemo(
+    () =>
+      normalizeUltimoSuspiroState(
+        rawState.ultimoSuspiro,
+        rawState.hp?.current ?? rawState.hpCurrent ?? defaultState.hp.current,
+      ),
+    [rawState.ultimoSuspiro, rawState.hp?.current, rawState.hpCurrent],
+  );
+
   const state = {
     ...defaultState,
     ...rawState,
@@ -575,12 +587,11 @@ export default function App() {
     inventory: rawState.inventory || defaultState.inventory,
     history: rawState.history || defaultState.history,
     tributo: rawState.tributo || defaultState.tributo,
-    statusEffects: Array.isArray(rawState.statusEffects) ? rawState.statusEffects : [],
+    statusEffects: Array.isArray(rawState.statusEffects)
+      ? rawState.statusEffects
+      : EMPTY_STATUS_EFFECTS,
     customFormulas: normalizeCustomFormulas(rawState.customFormulas),
-    ultimoSuspiro: normalizeUltimoSuspiroState(
-      rawState.ultimoSuspiro,
-      rawState.hp?.current ?? rawState.hpCurrent ?? defaultState.hp.current,
-    ),
+    ultimoSuspiro: stableUltimoSuspiro,
     pdis: normalizePdis(rawState.pdis, []),
     rituals: normalizeRituals(rawState.rituals),
   };
@@ -966,6 +977,10 @@ export default function App() {
 
   const activeMode: GameMode = displayedMode;
   const isRlMode = activeMode === "rl";
+  const isViewingExtraSheet = effectiveActiveFichaId !== "main";
+  const isSheetRlMode = isViewingExtraSheet
+    ? Boolean(state?.hideDmSections)
+    : isRlMode;
 
   // Aplica classe .theme-rl no documento para alternar paleta para branco/prata e silenciar elementos paranormais
   useEffect(() => {
@@ -1695,10 +1710,11 @@ export default function App() {
                   const newSm = data.data.sm;
                   const newStatusEffects = Array.isArray(data.data.statusEffects)
                     ? data.data.statusEffects
-                    : prev.statusEffects || [];
-                  const statusChanged =
-                    JSON.stringify(prev.statusEffects || []) !==
-                    JSON.stringify(newStatusEffects);
+                    : prev.statusEffects || EMPTY_STATUS_EFFECTS;
+                  const statusChanged = !areStatusEffectsEqual(
+                    prev.statusEffects,
+                    newStatusEffects,
+                  );
                   const epChanged = normalizeEpValue(prev.ep, 0) !== newEp;
                   const nextProfile = incomingProfile ?? normalizeCharacterProfile(prev.profile);
                   const profileChanged =
@@ -1832,10 +1848,11 @@ export default function App() {
                 const newSm = payload.new.data.sm;
                 const newStatusEffects = Array.isArray(payload.new.data.statusEffects)
                   ? payload.new.data.statusEffects
-                  : prev.statusEffects || [];
-                const statusChanged =
-                  JSON.stringify(prev.statusEffects || []) !==
-                  JSON.stringify(newStatusEffects);
+                  : prev.statusEffects || EMPTY_STATUS_EFFECTS;
+                const statusChanged = !areStatusEffectsEqual(
+                  prev.statusEffects,
+                  newStatusEffects,
+                );
                 const epChanged = normalizeEpValue(prev.ep, 0) !== newEp;
                 const nextProfile = incomingProfile ?? normalizeCharacterProfile(prev.profile);
                 const profileChanged =
@@ -2106,19 +2123,32 @@ export default function App() {
         if (!isValidTargetBroadcastPayload(payload)) return;
         const incomingEffects: StatusEffect[] = Array.isArray(payload.statusEffects)
           ? payload.statusEffects
-          : [];
+          : EMPTY_STATUS_EFFECTS;
         if (payload.playerId === userUidRef.current) {
-          setMainState((prev: any) => ({
-            ...prev,
-            statusEffects: incomingEffects,
-          }));
+          setMainState((prev: any) =>
+            areStatusEffectsEqual(prev.statusEffects, incomingEffects)
+              ? prev
+              : {
+                  ...prev,
+                  statusEffects: incomingEffects,
+                },
+          );
         } else if (String(payload.playerId).startsWith("EXTRA_FICHA_")) {
           const sheetId = String(payload.playerId).replace("EXTRA_FICHA_", "");
-          setExtraFichas((prev) =>
-            prev.map((f) =>
-              f.id === sheetId ? { ...f, statusEffects: incomingEffects } : f
-            )
-          );
+          setExtraFichas((prev) => {
+            let changed = false;
+            const next = prev.map((f) => {
+              if (
+                f.id === sheetId &&
+                !areStatusEffectsEqual(f.statusEffects, incomingEffects)
+              ) {
+                changed = true;
+                return { ...f, statusEffects: incomingEffects };
+              }
+              return f;
+            });
+            return changed ? next : prev;
+          });
         }
       })
       .on("broadcast", { event: "pdis_update" }, ({ payload }) => {
@@ -3337,6 +3367,7 @@ export default function App() {
       state.rituals,
       state.variables,
       state.profile,
+      { unlimited: isSheetRlMode },
     );
     if (!cap.canAdd) return;
     const newId = Date.now();
@@ -3346,6 +3377,7 @@ export default function App() {
         currentRituals,
         prev.variables,
         prev.profile,
+        { unlimited: isSheetRlMode },
       );
       if (!prevCap.canAdd) return prev;
       return {
@@ -3412,27 +3444,56 @@ export default function App() {
       stripCreatureRichTextForPreview(ritual.name || "") || "Ritual";
 
     if (ritual.cost > 0) {
-      if (state.pe.current >= ritual.cost) {
-        setState((prev: any) => ({
-          ...prev,
-          pe: { ...prev.pe, current: prev.pe.current - ritual.cost },
-        }));
+      const resourceKey = isSheetRlMode ? "sm" : "pe";
+      const resourceLabel = isSheetRlMode ? "SM" : "PE";
+      const currentResource = isSheetRlMode ? state.sm.current : state.pe.current;
+      if (currentResource >= ritual.cost) {
+        setState((prev: any) => {
+          const baseSm = prev.sm || prev.san || defaultState.sm;
+          const basePe = prev.pe || defaultState.pe;
+          if (resourceKey === "sm") {
+            const nextSm = {
+              ...baseSm,
+              current: Math.max(0, (baseSm.current ?? 0) - ritual.cost),
+            };
+            return {
+              ...prev,
+              sm: nextSm,
+              ...(prev.san ? { san: nextSm } : {}),
+            };
+          }
+          return {
+            ...prev,
+            pe: {
+              ...basePe,
+              current: Math.max(0, (basePe.current ?? 0) - ritual.cost),
+            },
+          };
+        });
         addToHistory(
-          `<i>Gastou ${ritual.cost} PE com o ritual ${cleanRitualName}</i>`,
+          `<i>Gastou ${ritual.cost} ${resourceLabel} com o ritual ${cleanRitualName}</i>`,
         );
       } else {
         setRollToast({
           id: Date.now(),
-          formula: `${cleanRitualName} · PE INSUFICIENTE`,
-          result: `${state.pe.current}/${ritual.cost} PE`,
-          details: `Necessário ${ritual.cost} PE para conjurar este ritual.`,
+          formula: `${cleanRitualName} · ${resourceLabel} INSUFICIENTE`,
+          result: `${currentResource}/${ritual.cost} ${resourceLabel}`,
+          details: `Necessário ${ritual.cost} ${resourceLabel} para conjurar este ritual.`,
         });
-        addToHistory('<span style="color: #ffaa00;">PE Insuficiente!</span>');
+        addToHistory(
+          `<span style="color: #ffaa00;">${resourceLabel} Insuficiente!</span>`,
+        );
         return null;
       }
     }
 
-    const roll = parseAndRoll(RITUAL_TEST_FORMULA);
+    const hasOcuVar = Object.keys(state.variables || {}).some(
+      (k) => k.trim().toUpperCase() === "OCU",
+    );
+    const ritualRollVars = hasOcuVar
+      ? state.variables
+      : { ...(state.variables || {}), OCU: 0 };
+    const roll = parseAndRoll(RITUAL_TEST_FORMULA, ritualRollVars);
     if (!roll) {
       addToHistory(
         '<span style="color: #ffaa00;">Erro ao rolar teste do ritual (2d6+OCU).</span>',
@@ -3531,7 +3592,13 @@ export default function App() {
     }
 
     vibrate([50, 50]);
-    const roll = parseAndRoll(formula);
+    const hasOcuVar = Object.keys(state.variables || {}).some(
+      (k) => k.trim().toUpperCase() === "OCU",
+    );
+    const ritualDamageVars = hasOcuVar
+      ? state.variables
+      : { ...(state.variables || {}), OCU: 0 };
+    const roll = parseAndRoll(formula, ritualDamageVars);
     if (!roll) {
       addToHistory(
         '<span style="color: #ffaa00;">Fórmula de dano do ritual inválida.</span>',
@@ -4386,337 +4453,115 @@ export default function App() {
     return { removedCount: idsToDelete.length + disconnectedOwn };
   };
 
-  const hpPercent =
-    Math.max(0, Math.min(100, (state.hp.current / state.hp.max) * 100)) || 0;
-
-  const pePercent =
-    Math.max(0, Math.min(100, (state.pe.current / state.pe.max) * 100)) || 0;
-
-  const smPercent =
-    Math.max(0, Math.min(100, (state.sm.current / state.sm.max) * 100)) || 0;
   const icons = ["X", "O", "∆", "□"];
 
-  const hudStatusEffects = useMemo(
-    () => splitStatusEffectsForHud(state.statusEffects || []),
-    [state.statusEffects]
-  );
-
-  const renderHud = () => {
-    const { leftEffects, rightEffects } = hudStatusEffects;
-    const activeProfile = normalizeCharacterProfile(state.profile);
-
-    return (
-      <div className="hud-container relative pointer-events-auto">
-        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1.5 sm:gap-4 w-full px-2 sm:px-4 mb-1">
-          <div className="flex flex-col items-end justify-center gap-3 min-w-0">
-            {leftEffects.map((eff, idx) => (
-              <StatusPostIt key={eff.id} effect={eff} index={idx} compact />
-            ))}
-          </div>
-
-          <div className="shrink-0 flex flex-col items-center justify-center gap-1">
-            {(effectiveTabletopBranding.campaignIcon || effectiveTabletopBranding.seasonSubtitle) && (
-              <div
-                data-testid="hud-campaign-banner"
-                className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-[#0e0e13]/85 border border-[#2a2a36] text-[9px] font-mono uppercase tracking-[0.18em] text-[#c7c8d6] max-w-[220px]"
-              >
-                {effectiveTabletopBranding.campaignIcon && (
-                  <img
-                    src={effectiveTabletopBranding.campaignIcon}
-                    alt="Ícone da campanha"
-                    onError={(e) => {
-                      e.currentTarget.style.display = "none";
-                    }}
-                    className="w-3.5 h-3.5 object-cover shrink-0"
-                  />
-                )}
-                <span className="truncate">
-                  {effectiveTabletopBranding.seasonSubtitle || effectiveTabletopBranding.headerTitle}
-                </span>
-              </div>
-            )}
-            <img
-              className="eye-logo"
-              src={effectiveTabletopBranding.secondaryLogo}
-              alt={
-                effectiveTabletopBranding.headerTitle !== "Carnamal"
-                  ? `Símbolo ${effectiveTabletopBranding.headerTitle}`
-                  : "Símbolo Carnamal"
-              }
-              onError={(e) => {
-                if (e.currentTarget.src !== DEMOLOGIA_LOGO_URL) {
-                  e.currentTarget.src = DEMOLOGIA_LOGO_URL;
-                }
-              }}
-              decoding="async"
-            />
-          </div>
-
-          <div className="flex flex-col items-start justify-center gap-3 min-w-0">
-            {rightEffects.map((eff, idx) => (
-              <StatusPostIt
-                key={eff.id}
-                effect={eff}
-                index={idx + leftEffects.length}
-                compact
-              />
-            ))}
-          </div>
-        </div>
-        <div className="status-numbers relative">
-        <input
-          className="character-name-input bg-transparent text-white font-bold text-center text-[29px] sm:text-[35px] md:text-[41px] uppercase outline-none w-full px-2"
-          style={{
-            zIndex: 10,
-          }}
-          value={state.name || ""}
-          onChange={(e) => {
-            const newName = e.target.value;
-            if (activeFichaId === "main" && isOcultistaSheetName(newName)) {
-              setOcultistaManualSync(false);
-            }
-            setManualSyncFeedback(null);
-            setState((prev: any) => ({ ...prev, name: newName }));
-          }}
-          placeholder="NOME"
-        />
-        <div
-          data-testid="sheet-ep-lv-row"
-          className="-mt-1 mb-1.5 inline-flex items-center justify-center gap-3 leading-none px-3 py-1 bg-[#0b0b0e]/80 border border-[#8f171c]/55 shadow-[0_2px_10px_rgba(0,0,0,0.6)]"
-        >
-          <div
-            data-testid="sheet-ep-indicator"
-            className="pointer-events-none select-none cursor-default inline-flex items-baseline justify-center gap-1.5 font-mono text-[11px] sm:text-[12px] font-bold uppercase tracking-[0.2em] leading-none [text-shadow:0_1px_2px_rgba(0,0,0,0.85)]"
-          >
-            <span className="text-[#ef4444]">EP</span>
-            <span className="text-[#f4f4f5] tabular-nums">{normalizeEpValue(state.ep, 0)}%</span>
-          </div>
-          <span
-            aria-hidden="true"
-            className="pointer-events-none select-none font-mono text-[10px] text-[#6a6a78] leading-none"
-          >
-            |
-          </span>
-          <SheetLevelControl
-            lv={normalizeLevel(state.lv, state.variables, activeProfile)}
-            variables={state.variables}
-            profile={activeProfile}
-            isMaster={isMestreAuth}
-            onChangeLv={isMestreAuth ? updateLevel : undefined}
-            isRlMode={isRlMode}
-          />
-        </div>
-        {!isRlMode ? (
-          <>
-            <div className={`hp-text z-0 ${state.ultimoSuspiro.status === "dead" ? "hp-text-dead" : ""}`}>
-              <span>
-                {state.hp.current}/{state.hp.max}
-              </span>
-              HP
-            </div>
-            <div className="pe-text z-0">
-              <span>
-                {state.pe.current}/{state.pe.max}
-              </span>
-              PE
-            </div>
-          </>
-        ) : (
-          <>
-            <div className={`hp-text z-0 ${state.ultimoSuspiro.status === "dead" ? "hp-text-dead" : ""}`}>
-              <span>
-                {state.hp.current}/{state.hp.max}
-              </span>
-              HP
-            </div>
-            <div className="sm-text sn-text z-0" title="Sanidade Mental (SM)">
-              <span>
-                {state.sm.current}/{state.sm.max}
-              </span>
-              SM
-            </div>
-          </>
-        )}
-      </div>
-
-      <div className="status-bars">
-        {/* Barra de HP (sempre visível; fica totalmente cinza em MORTE DEFINITIVA 3/3) */}
-        <div
-          data-testid="sheet-hp-bar-wrapper"
-          data-ultimo-suspiro={state.ultimoSuspiro.status}
-          className={`bar-wrapper ${state.ultimoSuspiro.status === "dead" ? "hp-bar-dead" : ""}`}
-        >
-          <div
-            className={`bar-fill hp-fill ${state.ultimoSuspiro.status === "dead" ? "hp-fill-dead" : ""}`}
-            style={{
-              transform: `scaleX(${
-                state.ultimoSuspiro.status === "dead"
-                  ? 1
-                  : Math.max(0, Math.min(1, (hpPercent || 0) / 100))
-              }) translateZ(0)`,
-            }}
-          ></div>
-        </div>
-        <div className="status-inputs gap-2 flex-wrap">
-          <span className={state.ultimoSuspiro.status === "dead" ? "text-[#71717a]" : undefined}>
-            HP:{" "}
-            <MestreStatInput
-              value={state.hp.current}
-              disabled={state.ultimoSuspiro.status === "dead"}
-              className={`w-12 bg-transparent border-none text-center font-bold font-mono outline-none ${
-                state.ultimoSuspiro.status === "dead"
-                  ? "text-[#71717a] cursor-not-allowed"
-                  : "text-white"
-              }`}
-              onSave={(val) => updateStat("hp", "current", val)}
-              ariaLabel="Editar Vida Atual"
-              title={
-                state.ultimoSuspiro.status === "dead"
-                  ? "Morte Definitiva (3/3) — apenas o Mestre pode reviver"
-                  : "Editar Vida Atual (digite um número ou use +, -, * como: +20, -15, *2)"
-              }
-            />{" "}
-            /{" "}
-            <MestreStatInput
-              value={state.hp.max}
-              className="w-12 bg-transparent border-none text-white text-center font-bold font-mono outline-none"
-              onSave={(val) => updateStat("hp", "max", val)}
-              placeholder="Max HP"
-              ariaLabel="Editar Vida Máxima"
-              title="Editar Vida Máxima"
-            />
-          </span>
-
-          <UltimoSuspiroBadge
-            ultimoSuspiro={state.ultimoSuspiro}
-            canInteract={
-              canTriggerSurvivalTest(
-                state.ultimoSuspiro,
-                effectiveActiveFichaId === "main" || isMestreAuth,
-              )
-            }
-            onTriggerTest={() => setIsUltimoSuspiroModalOpen(true)}
-          />
-        </div>
-
-        {isMestreAuth && state.ultimoSuspiro.status !== "alive" && (
-          <MasterUltimoSuspiroControls
-            ultimoSuspiro={state.ultimoSuspiro}
-            maxHp={state.hp.max}
-            characterName={state.name || "Personagem"}
-            isMaster={isMestreAuth}
-            compact
-            onAdvanceTurn={() => {
-              const isExtra = effectiveActiveFichaId !== "main";
-              const targetPlayer = isExtra
-                ? extraFichas.find((f) => f.id === effectiveActiveFichaId) || state
-                : { ...mainState, id: userUidRef.current };
-              handleMasterAdvanceUltimoSuspiroTurn(
-                targetPlayer,
-                isExtra,
-                isExtra ? effectiveActiveFichaId : undefined,
-              );
-            }}
-            onFinalizeDeath={() => {
-              const isExtra = effectiveActiveFichaId !== "main";
-              const targetPlayer = isExtra
-                ? extraFichas.find((f) => f.id === effectiveActiveFichaId) || state
-                : { ...mainState, id: userUidRef.current };
-              handleMasterFinalizeUltimoSuspiroDeath(
-                targetPlayer,
-                isExtra,
-                isExtra ? effectiveActiveFichaId : undefined,
-              );
-            }}
-            onRevive={(targetHp) => {
-              const isExtra = effectiveActiveFichaId !== "main";
-              const targetPlayer = isExtra
-                ? extraFichas.find((f) => f.id === effectiveActiveFichaId) || state
-                : { ...mainState, id: userUidRef.current };
-              handleMasterRevivePlayer(
-                targetPlayer,
-                targetHp,
-                isExtra,
-                isExtra ? effectiveActiveFichaId : undefined,
-              );
-            }}
-          />
-        )}
-
-        {/* Modo Demologia: Apenas barra de PE */}
-        {!isRlMode && (
-          <>
-            <div className="bar-wrapper mt-2 sm:mt-2.5">
-              <div
-                className="bar-fill pe-fill"
-                style={{
-                  transform: `scaleX(${Math.max(0, Math.min(1, (pePercent || 0) / 100))}) translateZ(0)`,
-                }}
-              ></div>
-            </div>
-            <div className="status-inputs">
-              <span>
-                PE:{" "}
-                <MestreStatInput
-                  value={state.pe.current}
-                  className="w-12 bg-transparent border-none text-white text-center font-bold font-mono outline-none"
-                  onSave={(val) => updateStat("pe", "current", val)}
-                  ariaLabel="Editar Energia Atual"
-                  title="Editar Energia Atual (digite um número ou use +, -, * como: +20, -15, *2)"
-                />{" "}
-                /{" "}
-                <MestreStatInput
-                  value={state.pe.max}
-                  className="w-12 bg-transparent border-none text-white text-center font-bold font-mono outline-none"
-                  onSave={(val) => updateStat("pe", "max", val)}
-                  placeholder="Max PE"
-                  ariaLabel="Editar Energia Máxima"
-                  title="Editar Energia Máxima"
-                />
-              </span>
-            </div>
-          </>
-        )}
-
-        {/* Modo Real L: Apenas barra de SM (Sanidade Mental) */}
-        {isRlMode && (
-          <>
-            <div className="bar-wrapper mt-2 sm:mt-2.5">
-              <div
-                className="bar-fill sm-fill"
-                style={{
-                  transform: `scaleX(${Math.max(0, Math.min(1, (smPercent || 0) / 100))}) translateZ(0)`,
-                }}
-                title={`Sanidade Mental: ${state.sm.current}/${state.sm.max}`}
-              ></div>
-            </div>
-            <div className="status-inputs">
-              <span title="Sanidade Mental">
-                SM:{" "}
-                <MestreStatInput
-                  value={state.sm.current}
-                  className="w-12 bg-transparent border-none text-white text-center font-bold font-mono outline-none"
-                  onSave={(val) => updateStat("sm", "current", val)}
-                  ariaLabel="Editar Sanidade Atual"
-                  title="Editar Sanidade Atual (digite um número ou use +, -, * como: +20, -15, *2)"
-                />{" "}
-                /{" "}
-                <MestreStatInput
-                  value={state.sm.max}
-                  className="w-12 bg-transparent border-none text-white text-center font-bold font-mono outline-none"
-                  onSave={(val) => updateStat("sm", "max", val)}
-                  placeholder="Max SM"
-                  ariaLabel="Editar Sanidade Máxima"
-                  title="Editar Sanidade Máxima"
-                />
-              </span>
-            </div>
-          </>
-        )}
-      </div>
-    </div>
-    );
+  const hudActionContextRef = useRef({
+    activeFichaId,
+    effectiveActiveFichaId,
+    extraFichas,
+    mainState,
+    state,
+    setState,
+    updateStat,
+    updateLevel,
+    handleMasterAdvanceUltimoSuspiroTurn,
+    handleMasterFinalizeUltimoSuspiroDeath,
+    handleMasterRevivePlayer,
+  });
+  hudActionContextRef.current = {
+    activeFichaId,
+    effectiveActiveFichaId,
+    extraFichas,
+    mainState,
+    state,
+    setState,
+    updateStat,
+    updateLevel,
+    handleMasterAdvanceUltimoSuspiroTurn,
+    handleMasterFinalizeUltimoSuspiroDeath,
+    handleMasterRevivePlayer,
   };
+
+  const handleHudNameChange = useCallback((newName: string) => {
+    const ctx = hudActionContextRef.current;
+    if (ctx.activeFichaId === "main" && isOcultistaSheetName(newName)) {
+      setOcultistaManualSync(false);
+    }
+    setManualSyncFeedback(null);
+    ctx.setState((prev: any) => ({ ...prev, name: newName }));
+  }, []);
+
+  const handleHudLevelChange = useCallback((nextLv: number) => {
+    hudActionContextRef.current.updateLevel(nextLv);
+  }, []);
+
+  const handleUpdateHpCurrent = useCallback((val: number) => {
+    hudActionContextRef.current.updateStat("hp", "current", val);
+  }, []);
+
+  const handleUpdateHpMax = useCallback((val: number) => {
+    hudActionContextRef.current.updateStat("hp", "max", val);
+  }, []);
+
+  const handleUpdatePeCurrent = useCallback((val: number) => {
+    hudActionContextRef.current.updateStat("pe", "current", val);
+  }, []);
+
+  const handleUpdatePeMax = useCallback((val: number) => {
+    hudActionContextRef.current.updateStat("pe", "max", val);
+  }, []);
+
+  const handleUpdateSmCurrent = useCallback((val: number) => {
+    hudActionContextRef.current.updateStat("sm", "current", val);
+  }, []);
+
+  const handleUpdateSmMax = useCallback((val: number) => {
+    hudActionContextRef.current.updateStat("sm", "max", val);
+  }, []);
+
+  const handleOpenUltimoSuspiroModal = useCallback(() => {
+    setIsUltimoSuspiroModalOpen(true);
+  }, []);
+
+  const handleAdvanceActiveUltimoSuspiro = useCallback(() => {
+    const ctx = hudActionContextRef.current;
+    const isExtra = ctx.effectiveActiveFichaId !== "main";
+    const targetPlayer = isExtra
+      ? ctx.extraFichas.find((f) => f.id === ctx.effectiveActiveFichaId) || ctx.state
+      : { ...ctx.mainState, id: userUidRef.current };
+    ctx.handleMasterAdvanceUltimoSuspiroTurn(
+      targetPlayer,
+      isExtra,
+      isExtra ? ctx.effectiveActiveFichaId : undefined,
+    );
+  }, []);
+
+  const handleFinalizeActiveUltimoSuspiro = useCallback(() => {
+    const ctx = hudActionContextRef.current;
+    const isExtra = ctx.effectiveActiveFichaId !== "main";
+    const targetPlayer = isExtra
+      ? ctx.extraFichas.find((f) => f.id === ctx.effectiveActiveFichaId) || ctx.state
+      : { ...ctx.mainState, id: userUidRef.current };
+    ctx.handleMasterFinalizeUltimoSuspiroDeath(
+      targetPlayer,
+      isExtra,
+      isExtra ? ctx.effectiveActiveFichaId : undefined,
+    );
+  }, []);
+
+  const handleReviveActiveUltimoSuspiro = useCallback((targetHp: number) => {
+    const ctx = hudActionContextRef.current;
+    const isExtra = ctx.effectiveActiveFichaId !== "main";
+    const targetPlayer = isExtra
+      ? ctx.extraFichas.find((f) => f.id === ctx.effectiveActiveFichaId) || ctx.state
+      : { ...ctx.mainState, id: userUidRef.current };
+    ctx.handleMasterRevivePlayer(
+      targetPlayer,
+      targetHp,
+      isExtra,
+      isExtra ? ctx.effectiveActiveFichaId : undefined,
+    );
+  }, []);
 
   const handleRollAllInitiatives = useCallback(
     (explicitSelectedIds?: string[]) => {
@@ -5638,19 +5483,57 @@ GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
         <div className={`home-sheet-container max-w-7xl mx-auto w-full ${showPlayerSceneOverlay ? "pt-2.5 lg:pt-3" : "pt-14 lg:pt-6"} pb-32 sm:pb-28 lg:pb-20 px-2.5 sm:px-4 lg:px-6 flex flex-col gap-3.5 sm:gap-4 lg:gap-6`}>
           {currentPage === "ficha_extra" && activeFichaId !== "main" && (
             <div className="w-full bg-[#0d0d13]/95 border border-[#262634] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 font-mono">
-              <div className="flex items-center gap-2 min-w-0">
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
                 <span className="text-[10px] uppercase tracking-widest px-1.5 py-0.5 bg-blue-950/50 text-blue-300 border border-blue-500/40 shrink-0">
                   Ficha Extra
+                </span>
+                <span
+                  data-testid="extra-sheet-mode-badge"
+                  className={`text-[10px] uppercase tracking-widest px-1.5 py-0.5 border shrink-0 ${
+                    state.hideDmSections
+                      ? "bg-amber-950/50 text-amber-200 border-amber-500/40"
+                      : "bg-[#1c090c] text-red-200 border-[#8f171c]"
+                  }`}
+                >
+                  {state.hideDmSections ? "Visual Player" : "Modo DM"}
                 </span>
                 <span className="text-xs sm:text-sm font-bold text-white truncate">
                   {state.name || "Sem Nome"}
                 </span>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  data-testid="extra-sheet-toggle-hide-dm-btn"
+                  aria-pressed={Boolean(state.hideDmSections)}
+                  onClick={() =>
+                    setState((prev: any) => ({
+                      ...prev,
+                      hideDmSections: !Boolean(prev.hideDmSections),
+                    }))
+                  }
+                  title={
+                    state.hideDmSections
+                      ? "Restaurar partes DM (PE, Perfil, Habilidades e Tributo)"
+                      : "Ocultar partes DM para a ficha se assemelhar à de um player"
+                  }
+                  className={`min-h-[40px] px-3 py-1.5 border text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 cursor-pointer transition-colors touch-manipulation ${
+                    state.hideDmSections
+                      ? "bg-[#1a160c] hover:bg-[#272011] border-amber-500/60 text-amber-200"
+                      : "bg-[#14141c] hover:bg-[#1e1e2a] border-[#2e2e40] text-[#d4d5e2] hover:text-white"
+                  }`}
+                >
+                  {state.hideDmSections ? <Eye size={14} /> : <EyeOff size={14} />}
+                  <span>
+                    {state.hideDmSections
+                      ? "Mostrar Partes DM"
+                      : "Ocultar Partes DM"}
+                  </span>
+                </button>
                 <button
                   type="button"
                   onClick={() => setCurrentPage("oraculo")}
-                  className="min-h-[38px] px-3 py-1.5 bg-[#1a090c] hover:bg-[#2c0d12] border border-[var(--op-red)]/50 text-white text-xs uppercase tracking-wider flex items-center gap-1.5 cursor-pointer transition-colors"
+                  className="min-h-[40px] px-3 py-1.5 bg-[#1a090c] hover:bg-[#2c0d12] border border-[var(--op-red)]/50 text-white text-xs uppercase tracking-wider flex items-center gap-1.5 cursor-pointer transition-colors touch-manipulation"
                 >
                   <Dices size={14} />
                   <span>Rolar Dados & Fórmulas</span>
@@ -5662,7 +5545,7 @@ GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
                       setActiveFichaId("main");
                       setCurrentPage("mestre");
                     }}
-                    className="min-h-[38px] px-3 py-1.5 bg-[#14141c] hover:bg-[#1e1e2a] border border-[#2a2a36] text-[#c4c5d0] hover:text-white text-xs uppercase tracking-wider flex items-center gap-1.5 cursor-pointer transition-colors"
+                    className="min-h-[40px] px-3 py-1.5 bg-[#14141c] hover:bg-[#1e1e2a] border border-[#2a2a36] text-[#c4c5d0] hover:text-white text-xs uppercase tracking-wider flex items-center gap-1.5 cursor-pointer transition-colors touch-manipulation"
                   >
                     <ArrowLeft size={14} />
                     <span>Mestre</span>
@@ -5676,7 +5559,42 @@ GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
           {/* Left Column: HUD, Variables, Skills */}
           <div className="flex-1 min-w-0 w-full flex flex-col gap-3.5 sm:gap-4 lg:gap-6">
             <div className="hud-wrapper-box">
-              {renderHud()}
+              <SheetHud
+                name={state.name || ""}
+                hpCurrent={state.hp.current}
+                hpMax={state.hp.max}
+                peCurrent={state.pe.current}
+                peMax={state.pe.max}
+                smCurrent={state.sm.current}
+                smMax={state.sm.max}
+                ep={state.ep}
+                lv={state.lv}
+                profile={state.profile}
+                variables={state.variables}
+                statusEffects={state.statusEffects}
+                ultimoSuspiro={state.ultimoSuspiro}
+                isSheetRlMode={isSheetRlMode}
+                isMaster={isMestreAuth}
+                canInteractUltimoSuspiro={
+                  effectiveActiveFichaId === "main" || isMestreAuth
+                }
+                brandingHeaderTitle={effectiveTabletopBranding.headerTitle}
+                brandingSecondaryLogo={effectiveTabletopBranding.secondaryLogo}
+                brandingCampaignIcon={effectiveTabletopBranding.campaignIcon}
+                brandingSeasonSubtitle={effectiveTabletopBranding.seasonSubtitle}
+                onNameChange={handleHudNameChange}
+                onChangeLv={handleHudLevelChange}
+                onUpdateHpCurrent={handleUpdateHpCurrent}
+                onUpdateHpMax={handleUpdateHpMax}
+                onUpdatePeCurrent={handleUpdatePeCurrent}
+                onUpdatePeMax={handleUpdatePeMax}
+                onUpdateSmCurrent={handleUpdateSmCurrent}
+                onUpdateSmMax={handleUpdateSmMax}
+                onTriggerUltimoSuspiroTest={handleOpenUltimoSuspiroModal}
+                onAdvanceUltimoSuspiroTurn={handleAdvanceActiveUltimoSuspiro}
+                onFinalizeUltimoSuspiroDeath={handleFinalizeActiveUltimoSuspiro}
+                onReviveUltimoSuspiro={handleReviveActiveUltimoSuspiro}
+              />
             </div>
 
             <div className="section">
@@ -5695,7 +5613,7 @@ GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
                     <div className="section-title flex-wrap">
                       <span>Variáveis de Status</span>
                       <div className="ml-auto flex items-center gap-2 shrink-0">
-                        {!isRlMode && (
+                        {!isSheetRlMode && (
                           <button
                             type="button"
                             data-testid="sheet-profile-button"
@@ -5731,13 +5649,13 @@ GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
                           : "1d4";
                         const numVal = isDiceStat ? 0 : (Number(value) || 0);
                         const isDefaultStatus = isDefaultStatusKey(key);
-                        const profileBonus = !isRlMode
+                        const profileBonus = !isSheetRlMode
                           ? getProfileBonusForStat(key, activeProfile)
                           : 0;
-                        const statLimit = !isRlMode
+                        const statLimit = !isSheetRlMode
                           ? getAttributeLimitForStat(currentLv, key, activeProfile)
                           : baseAttrLimit;
-                        const isOverLimit = !isRlMode && !isDiceStat
+                        const isOverLimit = !isSheetRlMode && !isDiceStat
                           ? isAttributeOverLimit(numVal, currentLv, key, activeProfile)
                           : false;
                         const atMaxLimit = !isDiceStat && numVal >= statLimit;
@@ -5750,11 +5668,13 @@ GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
                             ? "Vitalidade"
                             : upperKey === "SAN"
                               ? "Sanidade"
-                              : upperKey === "FS"
-                                ? "Físico"
-                                : upperKey === "MT"
-                                  ? "Mental"
-                                  : "";
+                              : upperKey === "OCU"
+                                ? "Ocultismo"
+                                : upperKey === "FS"
+                                  ? "Físico"
+                                  : upperKey === "MT"
+                                    ? "Mental"
+                                    : "";
                         return (
                           <div
                             key={key}
@@ -5944,7 +5864,7 @@ GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
               </button>
             </div>
 
-            {!isRlMode && (
+            {!isSheetRlMode && (
               <div className="section skills-section">
                 <div className="section-title">Habilidades (Skills)</div>
             <div className="skill-list">
@@ -6384,30 +6304,30 @@ GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
           </div>
           )}
 
-          {!isRlMode && (
-            <RitualsSection
-              rituals={state.rituals}
-              capacity={getRitualCapacityState(
-                state.rituals,
-                state.variables,
-                state.profile,
-              )}
-              activeRitualId={activeRitual}
-              editingRitualId={editingRitual}
-              onToggleRitual={toggleRitual}
-              onAddRitual={addRitual}
-              onUpdateRitual={updateRitual}
-              onRemoveRitual={removeRitual}
-              onStartEdit={(id) => {
-                setActiveRitual(id);
-                setEditingRitual(id);
-              }}
-              onCloseEdit={() => setEditingRitual(null)}
-              onOpenUseModal={handleUseRitualAction}
-              onQuickTest={(ritual) => castRitualTest(ritual)}
-              onQuickDamage={(ritual) => castRitualDamage(ritual, false)}
-            />
-          )}
+          <RitualsSection
+            rituals={state.rituals}
+            capacity={getRitualCapacityState(
+              state.rituals,
+              state.variables,
+              state.profile,
+              { unlimited: isSheetRlMode },
+            )}
+            resourceLabel={isSheetRlMode ? "SM" : "PE"}
+            activeRitualId={activeRitual}
+            editingRitualId={editingRitual}
+            onToggleRitual={toggleRitual}
+            onAddRitual={addRitual}
+            onUpdateRitual={updateRitual}
+            onRemoveRitual={removeRitual}
+            onStartEdit={(id) => {
+              setActiveRitual(id);
+              setEditingRitual(id);
+            }}
+            onCloseEdit={() => setEditingRitual(null)}
+            onOpenUseModal={handleUseRitualAction}
+            onQuickTest={(ritual) => castRitualTest(ritual)}
+            onQuickDamage={(ritual) => castRitualDamage(ritual, false)}
+          />
 
           <PdiSection
             pdis={state.pdis}
@@ -7317,6 +7237,7 @@ GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
                 ritual={modalRitual}
                 history={state.history}
                 lastOutcome={ritualModalOutcome}
+                resourceLabel={isSheetRlMode ? "SM" : "PE"}
                 onCastTest={(r) => castRitualTest(r)}
                 onRollDamage={(r) => castRitualDamage(r, true)}
                 onClose={() => {
@@ -7354,7 +7275,7 @@ GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
         />
       )}
 
-      {!isRlMode && (
+      {!isSheetRlMode && (
         <ProfileSelectorModal
           isOpen={isProfileModalOpen}
           currentProfile={normalizeCharacterProfile(state.profile)}

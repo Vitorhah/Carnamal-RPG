@@ -127,6 +127,8 @@ export interface CreatureSheetBlock {
   content?: string;
   /** Estrutura de células estilo planilha (Bloco de Tabela). */
   tableData?: CreatureTableData;
+  /** Preferência de exibição persistida no bloco de status: quando true, oculta partes exclusivas do modo DM para visual de player. */
+  hideDmSections?: boolean;
 }
 
 /**
@@ -165,5 +167,7 @@ export interface CreatureRecord extends CreatureSummary {
   sheetBlocks: CreatureSheetBlock[];
   /** Versão da estrutura visual (1 = legado fixo, 2 = blocos dinâmicos). */
   sheetVersion: number;
+  /** Quando true, oculta seções exclusivas do modo DM (PE, Skills, Tributo, Perfil) para se assemelhar à ficha de um player. Padrão: false (sempre modo DM). */
+  hideDmSections?: boolean;
   createdAt: number;
 }

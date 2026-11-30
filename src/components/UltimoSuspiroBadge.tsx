@@ -1,4 +1,4 @@
-import React from "react";
+import React, { memo } from "react";
 import { Skull } from "lucide-react";
 import {
   ULTIMO_SUSPIRO_MAX_FAILURES,
@@ -13,7 +13,22 @@ export interface UltimoSuspiroBadgeProps {
   compact?: boolean;
 }
 
-export const UltimoSuspiroBadge: React.FC<UltimoSuspiroBadgeProps> = ({
+const areUltimoSuspiroBadgePropsEqual = (
+  prev: UltimoSuspiroBadgeProps,
+  next: UltimoSuspiroBadgeProps,
+): boolean =>
+  prev.canInteract === next.canInteract &&
+  prev.compact === next.compact &&
+  prev.onTriggerTest === next.onTriggerTest &&
+  prev.ultimoSuspiro.status === next.ultimoSuspiro.status &&
+  prev.ultimoSuspiro.failures === next.ultimoSuspiro.failures &&
+  prev.ultimoSuspiro.maxFailures === next.ultimoSuspiro.maxFailures &&
+  Boolean(prev.ultimoSuspiro.coinFlipPending) ===
+    Boolean(next.ultimoSuspiro.coinFlipPending) &&
+  Boolean(prev.ultimoSuspiro.coinFlipUsed) ===
+    Boolean(next.ultimoSuspiro.coinFlipUsed);
+
+const UltimoSuspiroBadgeBase: React.FC<UltimoSuspiroBadgeProps> = ({
   ultimoSuspiro,
   canInteract,
   onTriggerTest,
@@ -112,3 +127,8 @@ export const UltimoSuspiroBadge: React.FC<UltimoSuspiroBadgeProps> = ({
     </button>
   );
 };
+
+export const UltimoSuspiroBadge = memo(
+  UltimoSuspiroBadgeBase,
+  areUltimoSuspiroBadgePropsEqual,
+);

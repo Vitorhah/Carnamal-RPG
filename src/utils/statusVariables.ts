@@ -1,6 +1,7 @@
 export const DEFAULT_STATUS_KEYS = [
   "VIT",
   "SAN",
+  "OCU",
   "FS",
   "MT",
 ] as const;
@@ -21,7 +22,6 @@ export type CarnamalDiceOption = (typeof CARNAMAL_DICE_OPTIONS)[number];
 export const REMOVED_LEGACY_STATUS_KEYS = [
   "AGL",
   "FOR",
-  "OCU",
   "INT",
 ] as const;
 
@@ -60,9 +60,9 @@ export function canRenameStatusVariable(key: string): boolean {
 }
 
 /**
- * Garante que uma ficha do Carnamal possua os 4 atributos oficiais (VIT, SAN, FS, MT),
+ * Garante que uma ficha do Carnamal possua os 5 atributos oficiais (VIT, SAN, OCU, FS, MT),
  * preserva variáveis personalizadas criadas pelo jogador/mestre e remove os atributos
- * legados exclusivos do Demologia (AGL, FOR, OCU, INT).
+ * legados exclusivos do Demologia (AGL, FOR, INT).
  */
 export function sanitizeCarnamalVariables(
   vars?: Record<string, unknown> | null,
@@ -71,6 +71,7 @@ export function sanitizeCarnamalVariables(
 
   let vitVal = 1;
   let sanVal = 1;
+  let ocuVal = 1;
   let fsVal: CarnamalDiceOption = "1d4";
   let mtVal: CarnamalDiceOption = "1d4";
 
@@ -93,6 +94,11 @@ export function sanitizeCarnamalVariables(
       sanVal = Number.isFinite(parsed) ? Math.max(0, Math.round(parsed)) : 1;
       continue;
     }
+    if (upper === "OCU") {
+      const parsed = Number(rawVal);
+      ocuVal = Number.isFinite(parsed) ? Math.max(0, Math.round(parsed)) : 1;
+      continue;
+    }
     if (upper === "FS") {
       fsVal = normalizeCarnamalDie(rawVal, "1d4");
       continue;
@@ -113,6 +119,7 @@ export function sanitizeCarnamalVariables(
   const out: Record<string, number | string> = {
     VIT: vitVal,
     SAN: sanVal,
+    OCU: ocuVal,
     FS: fsVal,
     MT: mtVal,
   };

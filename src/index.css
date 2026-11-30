@@ -42,8 +42,8 @@
     --blood-glow: rgba(143, 23, 28, 0.6);
     --pe-blue: #00a8ff;
     --pe-glow: rgba(0, 168, 255, 0.6);
-    --sm-purple: #a855f7;
-    --sm-glow: rgba(168, 85, 247, 0.6);
+    --sm-purple: #9333ea;
+    --sm-glow: rgba(126, 34, 206, 0.7);
     --paper-bg: linear-gradient(180deg, #f7f3ea 0%, #e6ddcc 45%, #d9ceba 100%);
     --tributo-bg: linear-gradient(135deg, #660c1c 0%, #9e1236 45%, #c91a4e 75%, #7a0e28 100%);
     --text-light: #dedede;
@@ -84,8 +84,8 @@ body.theme-rl,
     --blood-glow: rgba(143, 23, 28, 0.6);
     --pe-blue: #00a8ff;
     --pe-glow: rgba(0, 168, 255, 0.6);
-    --sm-purple: #00a8ff;
-    --sm-glow: rgba(0, 168, 255, 0.6);
+    --sm-purple: #9333ea;
+    --sm-glow: rgba(126, 34, 206, 0.75);
 }
 
 body.theme-rl {
@@ -171,11 +171,17 @@ body.theme-rl {
     margin-top: 0px;
 }
 
-.theme-rl .hud-container .status-numbers .pe-text,
-.theme-rl .hud-container .status-numbers .sm-text,
-.theme-rl .hud-container .status-numbers .sn-text {
+.theme-rl .hud-container .status-numbers .pe-text {
     color: var(--pe-blue) !important;
     text-shadow: 0 0 12px var(--pe-glow), 2px 2px 0px #000 !important;
+    margin-left: 65px;
+    margin-top: -4px;
+}
+
+.theme-rl .hud-container .status-numbers .sm-text,
+.theme-rl .hud-container .status-numbers .sn-text {
+    color: var(--sm-purple) !important;
+    text-shadow: 0 0 12px var(--sm-glow), 2px 2px 0px #000 !important;
     margin-left: 65px;
     margin-top: -4px;
 }
@@ -191,11 +197,15 @@ body.theme-rl {
     box-shadow: 0 0 16px rgba(220, 38, 38, 0.85), 0 0 6px rgba(254, 202, 202, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.45) !important;
 }
 
-.theme-rl .hud-container .status-bars .pe-fill,
-.theme-rl .hud-container .status-bars .sm-fill,
-.theme-rl .hud-container .status-bars .sn-fill {
+.theme-rl .hud-container .status-bars .pe-fill {
     background: linear-gradient(90deg, #032b43 0%, #0369a1 25%, #0284c7 50%, #00b4d8 75%, #67e8f9 100%) !important;
     box-shadow: 0 0 16px rgba(0, 180, 216, 0.85), 0 0 6px rgba(103, 232, 249, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.45) !important;
+}
+
+.theme-rl .hud-container .status-bars .sm-fill,
+.theme-rl .hud-container .status-bars .sn-fill {
+    background: linear-gradient(90deg, #1b0530 0%, #3b0764 28%, #581c87 58%, #7e22ce 85%, #a855f7 100%) !important;
+    box-shadow: 0 0 14px rgba(107, 33, 168, 0.85), 0 0 6px rgba(168, 85, 247, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.3) !important;
 }
 
 .theme-rl .hud-container .status-inputs span {
@@ -416,6 +426,7 @@ body.theme-rl {
     padding: 22px 0 14px 0;
     background: radial-gradient(circle at 50% -10%, rgba(181, 42, 48, 0.2) 0%, rgba(28, 14, 16, 0.4) 40%, transparent 70%);
     border-bottom: 1px solid var(--op-border);
+    contain: style;
 }
 
 .eye-logo {
@@ -437,6 +448,7 @@ body.theme-rl {
     transform: rotate(-3deg);
     margin-top: -33px;
     text-shadow: 2px 2px 0px #000;
+    contain: layout style;
 }
 
 .character-name-input {
@@ -481,6 +493,7 @@ body.theme-rl {
 
 .status-bars {
     padding: 8px 16px;
+    contain: layout style;
 }
 
 .bar-wrapper {
@@ -492,6 +505,7 @@ body.theme-rl {
     border: 1px solid rgba(255, 255, 255, 0.15);
     box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.9), 0 1px 2px rgba(0, 0, 0, 0.5);
     position: relative;
+    contain: layout style;
 }
 
 .bar-wrapper.hp-bar-dead,
@@ -524,8 +538,8 @@ body.theme-rl {
     box-shadow: 0 0 16px rgba(0, 180, 216, 0.8), 0 0 6px rgba(103, 232, 249, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.4); 
 }
 .sm-fill, .sn-fill { 
-    background: linear-gradient(90deg, #2e0854 0%, #581c87 25%, #7e22ce 50%, #a855f7 75%, #e9d5ff 100%); 
-    box-shadow: 0 0 16px rgba(168, 85, 247, 0.8), 0 0 6px rgba(233, 213, 255, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.4); 
+    background: linear-gradient(90deg, #1b0530 0%, #3b0764 28%, #581c87 58%, #7e22ce 85%, #a855f7 100%); 
+    box-shadow: 0 0 14px rgba(107, 33, 168, 0.85), 0 0 6px rgba(168, 85, 247, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.3); 
 }
 
 .status-inputs {
@@ -1434,8 +1448,35 @@ body.theme-rl .stat-inputs-row {
 }
 
 /* --- TRANSIÇÃO SUAVE ENTRE MODOS (DEMOLOGIA <-> REAL L) --- */
-body, .hud-container, .hud-container .status-bars .bar-fill {
+body, .hud-container {
     transition: background-color 0.25s ease, border-color 0.25s ease, color 0.2s ease;
+}
+
+.hud-container .status-bars .bar-fill {
+    transition: transform 0.42s cubic-bezier(0.16, 1, 0.3, 1), background 0.28s ease, box-shadow 0.28s ease;
+}
+
+@keyframes statusPostItEnter {
+    from {
+        opacity: 0;
+        transform: scale(0.86) rotate(calc(var(--postit-tilt, 0deg) - 2deg));
+    }
+    to {
+        opacity: 1;
+        transform: scale(1) rotate(var(--postit-tilt, 0deg));
+    }
+}
+
+.status-postit-card {
+    transform: rotate(var(--postit-tilt, 0deg));
+    animation: statusPostItEnter 140ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+    transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (hover: hover) {
+    .status-postit-card:hover {
+        transform: scale(1.04) rotate(var(--postit-tilt, 0deg));
+    }
 }
 
 @keyframes modeFlashRl {

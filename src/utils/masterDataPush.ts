@@ -40,7 +40,7 @@ export function computeDemologiaMaxStats(variables: Record<string, number | stri
 }
 
 /**
- * Extracts strictly the 4 default Carnamal status attributes (VIT, SAN, FS, MT),
+ * Extracts strictly the 5 default Carnamal status attributes (VIT, SAN, OCU, FS, MT),
  * ignoring any custom extra variables.
  */
 export function extractDefaultSixStatuses(
@@ -49,6 +49,7 @@ export function extractDefaultSixStatuses(
   const out: DefaultSixStatuses = {
     VIT: 1,
     SAN: 1,
+    OCU: 1,
     FS: "1d4",
     MT: "1d4",
   };

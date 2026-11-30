@@ -377,7 +377,37 @@ export function createCreatureBlock(
         : overrides.title
           ? { title: overrides.title }
           : {}),
+    ...(type === "status" && typeof overrides.hideDmSections === "boolean"
+      ? { hideDmSections: overrides.hideDmSections }
+      : {}),
   };
+}
+
+export function resolveCreatureHideDmSections(
+  rawHideDmSections: unknown,
+  sheetBlocks?: readonly CreatureSheetBlock[] | null,
+): boolean {
+  if (typeof rawHideDmSections === "boolean") {
+    return rawHideDmSections;
+  }
+  if (Array.isArray(sheetBlocks)) {
+    const statusBlock = sheetBlocks.find((b) => b.type === "status");
+    if (statusBlock && typeof statusBlock.hideDmSections === "boolean") {
+      return statusBlock.hideDmSections;
+    }
+  }
+  return false;
+}
+
+export function applyCreatureHideDmSectionsToBlocks(
+  sheetBlocks: readonly CreatureSheetBlock[],
+  hideDmSections: boolean,
+): CreatureSheetBlock[] {
+  return sheetBlocks.map((block) =>
+    block.type === "status"
+      ? { ...block, hideDmSections: Boolean(hideDmSections) }
+      : block,
+  );
 }
 
 /**
@@ -446,6 +476,10 @@ export function normalizeCreatureSheetBlocks(raw: unknown): CreatureSheetBlock[]
         content: typeof obj.content === "string" ? obj.content : undefined,
         tableData:
           type === "table" ? normalizeCreatureTableData(obj.tableData) : undefined,
+        hideDmSections:
+          type === "status" && typeof obj.hideDmSections === "boolean"
+            ? obj.hideDmSections
+            : undefined,
       }),
     );
   }

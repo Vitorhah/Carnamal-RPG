@@ -15,6 +15,7 @@ import {
   Download,
   Edit2,
   Eye,
+  EyeOff,
   FileText,
   Flame,
   GripVertical,
@@ -44,6 +45,7 @@ import type {
 import {
   CREATURE_BLOCK_META,
   addBlockToSheet,
+  applyCreatureHideDmSectionsToBlocks,
   duplicateBlockInSheet,
   moveSheetBlockByOffset,
   removeBlockFromSheet,
@@ -318,6 +320,21 @@ export const MasterCreatureSheetWorkspace: React.FC<
     },
     [scheduleAutoSave],
   );
+
+  const handleToggleHideDmSections = useCallback(() => {
+    updateDraft((prev) => {
+      const nextHide = !Boolean(prev.hideDmSections);
+      return {
+        ...prev,
+        hideDmSections: nextHide,
+        sheetBlocks: applyCreatureHideDmSectionsToBlocks(
+          prev.sheetBlocks || [],
+          nextHide,
+        ),
+        updatedAt: Date.now(),
+      };
+    });
+  }, [updateDraft]);
 
   // Block operations
   const handleAddBlock = useCallback(
@@ -718,6 +735,28 @@ export const MasterCreatureSheetWorkspace: React.FC<
               </button>
             </div>
 
+            <button
+              type="button"
+              onClick={handleToggleHideDmSections}
+              data-testid="creature-toggle-hide-dm-btn"
+              aria-pressed={Boolean(draft.hideDmSections)}
+              title={
+                draft.hideDmSections
+                  ? "Partes DM ocultas (ficha com visual de player). Clique para restaurar Modo DM completo."
+                  : "Ficha em Modo DM completo (PE e Skills visíveis). Clique para ocultar partes DM e assemelhar à ficha de um player."
+              }
+              className={`min-h-[40px] px-3 border text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer touch-manipulation transition-colors ${
+                draft.hideDmSections
+                  ? "bg-[#14141e] border-amber-500/60 text-amber-200 hover:bg-[#1e1e2b]"
+                  : "bg-[#190a0d] border-[#8f171c] text-white hover:bg-[#250e13]"
+              }`}
+            >
+              {draft.hideDmSections ? <EyeOff size={13} /> : <Eye size={13} />}
+              <span>
+                {draft.hideDmSections ? "Visual Player (DM Oculto)" : "Modo DM"}
+              </span>
+            </button>
+
             {/* Invocação com múltiplos exemplares */}
             <div className="inline-flex items-center border border-[#2a2a38] bg-[#111119]">
               <select
@@ -864,6 +903,13 @@ export const MasterCreatureSheetWorkspace: React.FC<
           className="flex flex-wrap items-start gap-3 w-full"
         >
           {blocks.map((block, index) => {
+            if (
+              Boolean(draft.hideDmSections) &&
+              !isEditing &&
+              block.type === "skills"
+            ) {
+              return null;
+            }
             const meta = CREATURE_BLOCK_META[block.type];
             const Icon = getBlockIcon(block.type);
             const activePreview =
@@ -965,6 +1011,11 @@ export const MasterCreatureSheetWorkspace: React.FC<
                       {isDesktop && (
                         <span className="text-[9px] text-[#7a7b8c] tabular-nums">
                           {effectiveWidthPct}%
+                        </span>
+                      )}
+                      {Boolean(draft.hideDmSections) && block.type === "skills" && (
+                        <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider bg-amber-950/60 border border-amber-500/40 text-amber-200 shrink-0">
+                          Oculto no Visual Player
                         </span>
                       )}
                     </div>
@@ -1083,6 +1134,7 @@ export const MasterCreatureSheetWorkspace: React.FC<
                     <CreatureStatusBlock
                       creature={draft}
                       currentGlobalMode={currentGlobalMode}
+                      hideDmSections={Boolean(draft.hideDmSections)}
                       isEditing={isEditing}
                       onUpdateCreature={updateDraft}
                     />

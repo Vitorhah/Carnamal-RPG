@@ -1135,7 +1135,8 @@ export const MasterLibraryView: React.FC<MasterLibraryViewProps> = ({
                                 NV {item.data.level}
                               </span>
                               <span className="text-[10px] text-[#9b9caa] tabular-nums">
-                                DIF {item.data.difficulty} · {item.data.cost} PE
+                                DIF {item.data.difficulty} · {item.data.cost}{" "}
+                                {currentGlobalMode === "rl" ? "SM" : "PE"}
                               </span>
                             </>
                           )}
@@ -1368,6 +1369,7 @@ export const MasterLibraryView: React.FC<MasterLibraryViewProps> = ({
         initialItem={editingItem}
         folders={folders}
         defaultFolderId={effectiveFolderId}
+        ritualResourceLabel={currentGlobalMode === "rl" ? "SM" : "PE"}
         onClose={() => {
           setEditorMode(null);
           setEditingItem(null);

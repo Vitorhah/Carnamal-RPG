@@ -11,8 +11,8 @@ import {
   canRenameStatusVariable,
 } from "./statusVariables";
 
-test("DEFAULT_STATUS_KEYS protects all 4 core Carnamal attributes from deletion or rename", () => {
-  assert.deepEqual([...DEFAULT_STATUS_KEYS], ["VIT", "SAN", "FS", "MT"]);
+test("DEFAULT_STATUS_KEYS protects all 5 core attributes (VIT, SAN, OCU, FS, MT) from deletion or rename", () => {
+  assert.deepEqual([...DEFAULT_STATUS_KEYS], ["VIT", "SAN", "OCU", "FS", "MT"]);
   assert.deepEqual([...DICE_STATUS_KEYS], ["FS", "MT"]);
 
   for (const key of DEFAULT_STATUS_KEYS) {
@@ -26,9 +26,10 @@ test("DEFAULT_STATUS_KEYS protects all 4 core Carnamal attributes from deletion 
   assert.equal(isDiceStatusKey("mt"), true);
   assert.equal(isDiceStatusKey("VIT"), false);
   assert.equal(isDiceStatusKey("SAN"), false);
+  assert.equal(isDiceStatusKey("OCU"), false);
 });
 
-test("normalizeCarnamalDie and sanitizeCarnamalVariables enforce Carnamal status rules", () => {
+test("normalizeCarnamalDie and sanitizeCarnamalVariables enforce Carnamal status rules including OCU", () => {
   assert.equal(normalizeCarnamalDie("1D12"), "1d12");
   assert.equal(normalizeCarnamalDie("d8"), "1d8");
   assert.equal(normalizeCarnamalDie("invalido"), "1d4");
@@ -47,13 +48,16 @@ test("normalizeCarnamalDie and sanitizeCarnamalVariables enforce Carnamal status
 
   assert.equal(sanitized.VIT, 3);
   assert.equal(sanitized.SAN, 2);
+  assert.equal(sanitized.OCU, 6);
   assert.equal(sanitized.FS, "1d10");
   assert.equal(sanitized.MT, "1d4");
   assert.equal(sanitized.SORTE, 7);
   assert.equal("AGL" in sanitized, false);
   assert.equal("FOR" in sanitized, false);
-  assert.equal("OCU" in sanitized, false);
   assert.equal("INT" in sanitized, false);
+
+  const defaults = sanitizeCarnamalVariables({});
+  assert.equal(defaults.OCU, 1);
 });
 
 test("custom status variables remain removable and renameable", () => {

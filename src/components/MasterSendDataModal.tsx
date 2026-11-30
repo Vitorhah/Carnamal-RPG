@@ -359,7 +359,7 @@ export const MasterSendDataModal: React.FC<MasterSendDataModalProps> = ({
                 <label className="flex items-center justify-between gap-2 cursor-pointer select-none">
                   <span className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-white">
                     <SlidersHorizontal size={14} className="text-[var(--op-red-bright)]" />
-                    <span>2. Alterar 4 Status Padrões</span>
+                    <span>2. Alterar 5 Status Padrões</span>
                   </span>
                   <input
                     type="checkbox"
@@ -368,12 +368,12 @@ export const MasterSendDataModal: React.FC<MasterSendDataModalProps> = ({
                       setIncludeStatuses(e.target.checked);
                       setErrorMsg(null);
                     }}
-                    aria-label="Incluir alteração dos 4 status padrões"
+                    aria-label="Incluir alteração dos 5 status padrões"
                     className="w-4 h-4 accent-[#b52a30] cursor-pointer"
                   />
                 </label>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
                   {DEFAULT_STATUS_KEYS.map((key) => {
                     const isDice = isDiceStatusKey(key);
                     const numericVal = Number(statuses[key]) || 0;

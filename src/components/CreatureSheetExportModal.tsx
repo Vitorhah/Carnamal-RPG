@@ -283,6 +283,9 @@ export const CreatureSheetExportModal: React.FC<
           {/* Renderização fiel ao Modo Visualizar */}
           <div className="relative z-10 flex flex-wrap items-start gap-3 w-full">
             {blocks.map((block) => {
+              if (Boolean(creature.hideDmSections) && block.type === "skills") {
+                return null;
+              }
               const meta = CREATURE_BLOCK_META[block.type];
               const Icon = getExportBlockIcon(block.type);
               const containerStyle = resolveExportBlockContainerStyle(
@@ -324,6 +327,7 @@ export const CreatureSheetExportModal: React.FC<
                       <CreatureStatusBlock
                         creature={creature}
                         currentGlobalMode={currentGlobalMode}
+                        hideDmSections={Boolean(creature.hideDmSections)}
                         isEditing={false}
                         onUpdateCreature={NOOP_UPDATE}
                       />

@@ -7,6 +7,8 @@ import {
   togglePresetStatusEffect,
   splitStatusEffectsForHud,
   getStatusColorSwatch,
+  areStatusEffectsEqual,
+  EMPTY_STATUS_EFFECTS,
 } from "./statusEffects";
 
 test("STATUS_PRESETS includes all 8 required conditions and STATUS_COLOR_PALETTE has valid swatches", () => {
@@ -61,5 +63,41 @@ test("getStatusColorSwatch maps common aliases and custom hex colors accurately"
   assert.equal(getStatusColorSwatch("blue").id, "sky");
   assert.equal(getStatusColorSwatch("roxo").id, "purple");
   assert.equal(getStatusColorSwatch("#123456").bgHex, "#123456");
+});
+
+test("areStatusEffectsEqual performs fast structural equality checks without JSON serialization", () => {
+  const base = [
+    { id: "st_1", label: "Sangrando", color: "crimson" },
+    { id: "st_2", label: "Envenenado", color: "emerald", note: "1d4" },
+  ];
+  const clonedSame = [
+    { id: "st_1", label: "Sangrando", color: "crimson" },
+    { id: "st_2", label: "Envenenado", color: "emerald", note: "1d4" },
+  ];
+  assert.equal(areStatusEffectsEqual(base, base), true);
+  assert.equal(areStatusEffectsEqual(base, clonedSame), true);
+  assert.equal(areStatusEffectsEqual(EMPTY_STATUS_EFFECTS, []), true);
+  assert.equal(areStatusEffectsEqual(null, undefined), true);
+
+  assert.equal(
+    areStatusEffectsEqual(base, [
+      { id: "st_1", label: "Sangrando", color: "crimson" },
+    ]),
+    false,
+  );
+  assert.equal(
+    areStatusEffectsEqual(base, [
+      { id: "st_1", label: "Sangrando", color: "amber" },
+      { id: "st_2", label: "Envenenado", color: "emerald", note: "1d4" },
+    ]),
+    false,
+  );
+  assert.equal(
+    areStatusEffectsEqual(base, [
+      { id: "st_1", label: "Sangrando", color: "crimson" },
+      { id: "st_2", label: "Envenenado", color: "emerald", note: "2d4" },
+    ]),
+    false,
+  );
 });
 

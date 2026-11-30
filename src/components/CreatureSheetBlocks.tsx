@@ -451,7 +451,8 @@ export const CreatureProfileBlock: React.FC<CreatureProfileBlockProps> =
 
 export interface CreatureStatusBlockProps {
   creature: CreatureRecord;
-  currentGlobalMode: GameMode;
+  currentGlobalMode?: GameMode;
+  hideDmSections?: boolean;
   isEditing: boolean;
   onUpdateCreature: (updater: (prev: CreatureRecord) => CreatureRecord) => void;
 }
@@ -459,11 +460,11 @@ export interface CreatureStatusBlockProps {
 export const CreatureStatusBlock: React.FC<CreatureStatusBlockProps> =
   React.memo(function CreatureStatusBlock({
     creature,
-    currentGlobalMode,
+    hideDmSections,
     isEditing,
     onUpdateCreature,
   }) {
-    const isRlMode = currentGlobalMode === "rl";
+    const hideDm = Boolean(hideDmSections ?? creature.hideDmSections);
     const stats = useMemo(
       () => calculateCreatureStats(creature.variables),
       [creature.variables],
@@ -540,10 +541,10 @@ export const CreatureStatusBlock: React.FC<CreatureStatusBlockProps> =
           )}
         </div>
 
-        {/* Recursos Calculados (Fórmulas Oficiais Demologia) */}
+        {/* Recursos Calculados (Padrão sempre Modo DM: PV, PE e SAN; se ocultar partes DM, oculta PE para visual de player) */}
         <div
           className={`grid gap-2 ${
-            isRlMode ? "grid-cols-1" : "grid-cols-3"
+            hideDm ? "grid-cols-2" : "grid-cols-3"
           }`}
         >
           <div
@@ -562,7 +563,7 @@ export const CreatureStatusBlock: React.FC<CreatureStatusBlockProps> =
             </div>
           </div>
 
-          {!isRlMode && (
+          {!hideDm && (
             <div
               data-testid="creature-status-pe"
               className="bg-[#0b111b] border border-sky-900/70 p-2.5"
@@ -580,23 +581,21 @@ export const CreatureStatusBlock: React.FC<CreatureStatusBlockProps> =
             </div>
           )}
 
-          {!isRlMode && (
-            <div
-              data-testid="creature-status-san"
-              className="bg-[#110d1b] border border-violet-900/70 p-2.5"
-            >
-              <div className="flex items-center gap-1 text-[10px] uppercase tracking-wider text-violet-300">
-                <Shield size={11} />
-                <span>SAN</span>
-              </div>
-              <div className="text-lg font-bold text-white tabular-nums mt-0.5">
-                {stats.smMax}
-              </div>
-              <div className="text-[9px] text-[#7c7296] tabular-nums">
-                30 + SAN×4
-              </div>
+          <div
+            data-testid="creature-status-san"
+            className="bg-[#110d1b] border border-violet-900/70 p-2.5"
+          >
+            <div className="flex items-center gap-1 text-[10px] uppercase tracking-wider text-violet-300">
+              <Shield size={11} />
+              <span>{hideDm ? "SM" : "SAN"}</span>
             </div>
-          )}
+            <div className="text-lg font-bold text-white tabular-nums mt-0.5">
+              {stats.smMax}
+            </div>
+            <div className="text-[9px] text-[#7c7296] tabular-nums">
+              30 + SAN×4
+            </div>
+          </div>
         </div>
 
         {/* Atributos Oficiais (VIT, AGL, FOR, OCU, INT, SAN) */}
@@ -1190,8 +1189,9 @@ export const CreatureSkillsBlock: React.FC<CreatureSkillsBlockProps> =
 
 const RitualDetailModal: React.FC<{
   item: ResolvedCreatureRitual;
+  resourceLabel?: "PE" | "SM";
   onClose: () => void;
-}> = ({ item, onClose }) => {
+}> = ({ item, resourceLabel = "PE", onClose }) => {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -1256,7 +1256,7 @@ const RitualDetailModal: React.FC<{
             <div className="bg-[#0d1422] border border-sky-900/60 p-2">
               <div className="text-[9px] uppercase text-sky-300">Custo</div>
               <div className="text-sm font-bold text-white mt-0.5 tabular-nums">
-                {ritual.cost} PE
+                {ritual.cost} {resourceLabel}
               </div>
             </div>
           </div>
@@ -1329,6 +1329,7 @@ export const CreatureRitualsBlock: React.FC<CreatureRitualsBlockProps> =
     const [detailModalRitual, setDetailModalRitual] =
       useState<ResolvedCreatureRitual | null>(null);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
+    const ritualResourceLabel: "PE" | "SM" = creature.hideDmSections ? "SM" : "PE";
 
     const resolvedRituals = useMemo(
       () => resolveCreatureRituals(creature.rituals || [], ritualCatalog),
@@ -1490,7 +1491,7 @@ export const CreatureRitualsBlock: React.FC<CreatureRitualsBlockProps> =
                             />
                           </span>
                           <span className="text-[9px] px-1.5 py-0.5 bg-[#181826] border border-[#2c2c40] text-[#b4b5c2]">
-                            NV {opt.ritual.level} · {opt.ritual.cost} PE
+                            NV {opt.ritual.level} · {opt.ritual.cost} {ritualResourceLabel}
                           </span>
                           <span className="text-[9px] px-1.5 py-0.5 bg-[#11161f] border border-[#24324a] text-sky-300 uppercase">
                             {opt.sourceLabel}
@@ -1576,7 +1577,7 @@ export const CreatureRitualsBlock: React.FC<CreatureRitualsBlockProps> =
                             NV {ritual.level}
                           </span>
                           <span className="px-1.5 py-0.5 text-[9px] bg-[#0e1524] border border-sky-800/60 text-sky-300 font-bold tabular-nums">
-                            {ritual.cost} PE
+                            {ritual.cost} {ritualResourceLabel}
                           </span>
                           <span className="px-1.5 py-0.5 text-[9px] bg-[#14141e] border border-[#2a2a38] text-[#b4b5c2] tabular-nums">
                             DIF {ritual.difficulty}
@@ -1669,6 +1670,7 @@ export const CreatureRitualsBlock: React.FC<CreatureRitualsBlockProps> =
         {detailModalRitual && (
           <RitualDetailModal
             item={detailModalRitual}
+            resourceLabel={ritualResourceLabel}
             onClose={() => setDetailModalRitual(null)}
           />
         )}

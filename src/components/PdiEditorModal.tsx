@@ -35,6 +35,7 @@ function buildEmptyModifiersDraft(): ModifiersDraft {
   return {
     VIT: { buffDice: "", debuffDice: "", buffFlat: "", debuffFlat: "" },
     SAN: { buffDice: "", debuffDice: "", buffFlat: "", debuffFlat: "" },
+    OCU: { buffDice: "", debuffDice: "", buffFlat: "", debuffFlat: "" },
     FS: { buffDice: "", debuffDice: "", buffFlat: "", debuffFlat: "" },
     MT: { buffDice: "", debuffDice: "", buffFlat: "", debuffFlat: "" },
   };

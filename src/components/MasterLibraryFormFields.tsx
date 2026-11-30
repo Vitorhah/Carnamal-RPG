@@ -33,11 +33,13 @@ const RITUAL_LEVELS: readonly RitualLevel[] = [1, 2, 3, 4];
 export interface RitualFormFieldsProps {
   ritual: RitualItem;
   onChange: <K extends keyof RitualItem>(field: K, value: RitualItem[K] | string) => void;
+  resourceLabel?: "PE" | "SM";
 }
 
 export const RitualFormFields: React.FC<RitualFormFieldsProps> = ({
   ritual,
   onChange,
+  resourceLabel = "PE",
 }) => {
   const [showDescPreview, setShowDescPreview] = useState(false);
   const allAffiliations = useRegisteredAffiliations();
@@ -126,14 +128,14 @@ export const RitualFormFields: React.FC<RitualFormFieldsProps> = ({
 
         <div>
           <label className="block text-[10px] font-mono uppercase tracking-wider text-[#9a9ba8] mb-1">
-            Custo PE
+            Custo {resourceLabel}
           </label>
           <input
             type="number"
             min={0}
             className="input-dark mb-0"
             placeholder="0"
-            aria-label="Custo PE do Ritual"
+            aria-label={`Custo ${resourceLabel} do Ritual`}
             value={ritual.cost}
             onChange={(e) => onChange("cost", e.target.value)}
           />

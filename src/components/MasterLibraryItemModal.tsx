@@ -35,6 +35,7 @@ export interface MasterLibraryItemModalProps {
   initialItem: MasterLibraryItem | null;
   folders: MasterLibraryFolder[];
   defaultFolderId: string | null;
+  ritualResourceLabel?: "PE" | "SM";
   onClose: () => void;
   onSave: (item: MasterLibraryItem) => Promise<void> | void;
   onDelete?: (itemId: string) => Promise<void> | void;
@@ -46,6 +47,7 @@ export const MasterLibraryItemModal: React.FC<MasterLibraryItemModalProps> = ({
   initialItem,
   folders,
   defaultFolderId,
+  ritualResourceLabel = "PE",
   onClose,
   onSave,
   onDelete,
@@ -325,6 +327,7 @@ export const MasterLibraryItemModal: React.FC<MasterLibraryItemModalProps> = ({
                 {effectiveType === "ritual" && (
                   <RitualFormFields
                     ritual={ritualDraft}
+                    resourceLabel={ritualResourceLabel}
                     onChange={handleRitualChange}
                   />
                 )}

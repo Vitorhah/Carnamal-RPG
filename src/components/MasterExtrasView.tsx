@@ -14,6 +14,8 @@ import {
   Sparkles,
   ChevronDown,
   ChevronUp,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import { StatMathInput } from "./StatMathInput";
 import { MasterEpEditor } from "./MasterEpEditor";
@@ -150,6 +152,7 @@ export function MasterExtrasView({
         pdis: [],
         rituals: [],
         profile: DEFAULT_CHARACTER_PROFILE,
+        hideDmSections: false,
       },
       ...extraFichas,
     ]);
@@ -284,6 +287,36 @@ export function MasterExtrasView({
                     <div className="flex items-center gap-1 shrink-0">
                       <button
                         type="button"
+                        onClick={() =>
+                          setExtraFichas(
+                            extraFichas.map((f) =>
+                              f.id === ficha.id
+                                ? {
+                                    ...f,
+                                    hideDmSections: !Boolean(f.hideDmSections),
+                                    last_local_edit: f.synchronized ? Date.now() : f.last_local_edit,
+                                  }
+                                : f,
+                            ),
+                          )
+                        }
+                        title={
+                          ficha.hideDmSections
+                            ? "Visual Player (DM oculto) — clique para voltar ao Modo DM"
+                            : "Modo DM — clique para ocultar partes DM (Visual Player)"
+                        }
+                        aria-pressed={Boolean(ficha.hideDmSections)}
+                        className={`p-2 rounded-none transition-all cursor-pointer min-h-[38px] min-w-[38px] flex items-center justify-center active:scale-95 border ${
+                          ficha.hideDmSections
+                            ? "text-amber-300 bg-[#1a160c] border-amber-500/50"
+                            : "text-[#828392] hover:text-white bg-[#14141c] border-[#242430]"
+                        }`}
+                      >
+                        {ficha.hideDmSections ? <EyeOff size={14} /> : <Eye size={14} />}
+                      </button>
+
+                      <button
+                        type="button"
                         onClick={() => toggleFichaSync(ficha)}
                         title={ficha.synchronized ? "Desativar sincronização" : "Sincronizar com a sessão"}
                         className={`p-2 rounded-none transition-all cursor-pointer min-h-[38px] min-w-[38px] flex items-center justify-center active:scale-95 border ${
@@ -401,17 +434,17 @@ export function MasterExtrasView({
                       </div>
                     </div>
 
-                    {currentGlobalMode === "rl" ? (
-                      <div className="bg-[#0d141c] border border-[#00a8ff]/35 rounded-none p-2.5">
-                        <div className="flex items-center justify-between text-[10px] text-[#7dd3fc] mb-1 font-bold uppercase tracking-wider">
-                          <span className="text-[#00a8ff] flex items-center gap-1">
+                    {Boolean(ficha.hideDmSections) ? (
+                      <div className="bg-[#120d1c] border border-[#7e22ce]/45 rounded-none p-2.5">
+                        <div className="flex items-center justify-between text-[10px] text-[#d8b4fe] mb-1 font-bold uppercase tracking-wider">
+                          <span className="text-[#c084fc] flex items-center gap-1">
                             <Brain size={10} /> SN
                           </span>
                           <span>{smCurrent}/{smMax}</span>
                         </div>
                         <div className="h-1.5 bg-[#181820] rounded-none overflow-hidden mb-2">
                           <div
-                            className="h-full bg-[#00a8ff] transition-all duration-200"
+                            className="h-full bg-gradient-to-r from-[#3b0764] via-[#6b21a8] to-[#9333ea] transition-all duration-200"
                             style={{ width: `${smPct}%` }}
                           />
                         </div>
@@ -433,7 +466,7 @@ export function MasterExtrasView({
                                   ),
                                 );
                               }}
-                              className="w-full min-h-[34px] bg-[#0c0c10] border border-[#00a8ff]/40 focus:border-[#00a8ff] text-white text-xs text-center py-1 rounded-none outline-none font-bold"
+                              className="w-full min-h-[34px] bg-[#0c0c10] border border-[#7e22ce]/50 focus:border-[#a855f7] text-white text-xs text-center py-1 rounded-none outline-none font-bold"
                               placeholder="Atual"
                             />
                           </div>
@@ -454,7 +487,7 @@ export function MasterExtrasView({
                                   ),
                                 );
                               }}
-                              className="w-full min-h-[34px] bg-[#0c0c10] border border-[#00a8ff]/40 focus:border-[#00a8ff] text-[#828392] text-xs text-center py-1 rounded-none outline-none font-bold"
+                              className="w-full min-h-[34px] bg-[#0c0c10] border border-[#7e22ce]/50 focus:border-[#a855f7] text-[#828392] text-xs text-center py-1 rounded-none outline-none font-bold"
                               placeholder="Máx"
                             />
                           </div>
@@ -698,7 +731,7 @@ export function MasterExtrasView({
                   </div>
 
                   {/* PDI — Poderes de Intenção */}
-                  {currentGlobalMode !== "rl" && (() => {
+                  {(() => {
                     const fichaPdis = normalizePdis(ficha.pdis, []);
                     const activePdiCount = fichaPdis.filter((item) => item.active).length;
                     return (

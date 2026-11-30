@@ -1,8 +1,7 @@
-import React, { useState } from "react";
+import React, { memo, useCallback, useState } from "react";
 import { Plus, X, Tag } from "lucide-react";
-import { motion } from "motion/react";
-import { SNAPPY_SPRING } from "./MotionPrimitives";
 import {
+  EMPTY_STATUS_EFFECTS,
   StatusEffect,
   STATUS_COLOR_PALETTE,
   STATUS_PRESETS,
@@ -18,28 +17,43 @@ interface StatusPostItProps {
   onRemove?: (id: string) => void;
 }
 
-export const StatusPostIt: React.FC<StatusPostItProps> = ({
+const POSTIT_TILTS = [-2.5, 1.8, -1.5, 2.2, -1.8, 1.4] as const;
+
+const areStatusPostItPropsEqual = (
+  prev: StatusPostItProps,
+  next: StatusPostItProps,
+): boolean =>
+  prev.index === next.index &&
+  prev.compact === next.compact &&
+  prev.onRemove === next.onRemove &&
+  (prev.effect === next.effect ||
+    (prev.effect.id === next.effect.id &&
+      prev.effect.label === next.effect.label &&
+      prev.effect.color === next.effect.color &&
+      (prev.effect.note || "") === (next.effect.note || "")));
+
+const StatusPostItBase: React.FC<StatusPostItProps> = ({
   effect,
   index = 0,
   compact = false,
   onRemove,
 }) => {
   const swatch = getStatusColorSwatch(effect.color);
-  const tilts = [-2.5, 1.8, -1.5, 2.2, -1.8, 1.4];
-  const tilt = tilts[index % tilts.length];
+  const tilt = POSTIT_TILTS[index % POSTIT_TILTS.length];
 
   return (
-    <motion.div
-      initial={{ opacity: 0, scale: 0.86, rotate: tilt - 2 }}
-      animate={{ opacity: 1, scale: 1, rotate: tilt }}
-      whileHover={{ scale: 1.04 }}
-      transition={SNAPPY_SPRING}
-      style={{
-        backgroundColor: swatch.bgHex,
-        color: swatch.textHex,
-        borderColor: swatch.borderHex,
-      }}
-      className={`relative border shadow-[0_4px_10px_rgba(0,0,0,0.55)] font-mono font-bold uppercase tracking-wider select-none ${
+    <div
+      data-testid="status-postit"
+      data-effect-id={effect.id}
+      style={
+        {
+          backgroundColor: swatch.bgHex,
+          color: swatch.textHex,
+          borderColor: swatch.borderHex,
+          "--postit-tilt": `${tilt}deg`,
+        } as React.CSSProperties
+      }
+      className={`status-postit-card relative border shadow-[0_4px_10px_rgba(0,0,0,0.55)] font-mono font-bold uppercase tracking-wider select-none ${
         compact
           ? "pl-2 pr-3 py-1 text-[10px] min-w-[68px] max-w-[125px]"
           : "pl-2.5 pr-3.5 py-1.5 text-[11px] min-w-[82px] max-w-[140px]"
@@ -79,9 +93,11 @@ export const StatusPostIt: React.FC<StatusPostItProps> = ({
         }}
         className="pointer-events-none absolute bottom-0 right-0 w-0 h-0 border-t-[8px] border-r-[8px] opacity-85"
       />
-    </motion.div>
+    </div>
   );
 };
+
+export const StatusPostIt = memo(StatusPostItBase, areStatusPostItPropsEqual);
 
 interface StatusEffectsEditorProps {
   effects: StatusEffect[];
@@ -89,8 +105,8 @@ interface StatusEffectsEditorProps {
   compact?: boolean;
 }
 
-export const StatusEffectsEditor: React.FC<StatusEffectsEditorProps> = ({
-  effects = [],
+const StatusEffectsEditorBase: React.FC<StatusEffectsEditorProps> = ({
+  effects = EMPTY_STATUS_EFFECTS,
   onChange,
   compact = false,
 }) => {
@@ -105,9 +121,12 @@ export const StatusEffectsEditor: React.FC<StatusEffectsEditorProps> = ({
     setCustomLabel("");
   };
 
-  const handleRemove = (id: string) => {
-    onChange(effects.filter((ef) => ef.id !== id));
-  };
+  const handleRemove = useCallback(
+    (id: string) => {
+      onChange(effects.filter((ef) => ef.id !== id));
+    },
+    [effects, onChange],
+  );
 
   return (
     <div className="space-y-2.5 pt-2 border-t border-[#1e1e28]">
@@ -209,3 +228,5 @@ export const StatusEffectsEditor: React.FC<StatusEffectsEditorProps> = ({
     </div>
   );
 };
+
+export const StatusEffectsEditor = memo(StatusEffectsEditorBase);

@@ -172,6 +172,38 @@ export function togglePresetStatusEffect(
   return [...current, createStatusEffect(preset.label, preset.color)];
 }
 
+export const EMPTY_STATUS_EFFECTS: StatusEffect[] = [];
+
+/**
+ * Compara duas listas de StatusEffect campo a campo em O(n),
+ * evitando serializações JSON caras em atualizações de combate e realtime.
+ */
+export function areStatusEffectsEqual(
+  a: ReadonlyArray<StatusEffect> | undefined | null,
+  b: ReadonlyArray<StatusEffect> | undefined | null,
+): boolean {
+  if (a === b) return true;
+  const listA = Array.isArray(a) ? a : EMPTY_STATUS_EFFECTS;
+  const listB = Array.isArray(b) ? b : EMPTY_STATUS_EFFECTS;
+  if (listA.length !== listB.length) return false;
+  for (let i = 0; i < listA.length; i++) {
+    const itemA = listA[i];
+    const itemB = listB[i];
+    if (itemA === itemB) continue;
+    if (
+      !itemA ||
+      !itemB ||
+      itemA.id !== itemB.id ||
+      itemA.label !== itemB.label ||
+      itemA.color !== itemB.color ||
+      (itemA.note || "") !== (itemB.note || "")
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
 /**
  * Divide os Post-its de status entre lateral esquerda e direita da logo do HUD.
  */
@@ -179,7 +211,7 @@ export function splitStatusEffectsForHud(effects: StatusEffect[] = []): {
   leftEffects: StatusEffect[];
   rightEffects: StatusEffect[];
 } {
-  const safe = Array.isArray(effects) ? effects : [];
+  const safe = Array.isArray(effects) ? effects : EMPTY_STATUS_EFFECTS;
   const leftEffects: StatusEffect[] = [];
   const rightEffects: StatusEffect[] = [];
 

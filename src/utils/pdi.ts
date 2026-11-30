@@ -1,8 +1,9 @@
-export type DemologiaStatKey = "VIT" | "SAN" | "FS" | "MT";
+export type DemologiaStatKey = "VIT" | "SAN" | "OCU" | "FS" | "MT";
 
 export const DEMOLOGIA_STAT_KEYS: DemologiaStatKey[] = [
   "VIT",
   "SAN",
+  "OCU",
   "FS",
   "MT",
 ];
@@ -10,6 +11,7 @@ export const DEMOLOGIA_STAT_KEYS: DemologiaStatKey[] = [
 export const DEMOLOGIA_STAT_LABELS: Record<DemologiaStatKey, string> = {
   VIT: "Vitalidade",
   SAN: "Sanidade",
+  OCU: "Ocultismo",
   FS: "Físico",
   MT: "Mental",
 };

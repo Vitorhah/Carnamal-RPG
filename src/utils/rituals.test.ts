@@ -119,3 +119,21 @@ test("normalizeRituals handles legacy undefined, clamps level 1..4, and deduplic
   const toggledOff = toggleRitualAffiliation(toggledOn, "dor");
   assert.deepEqual(toggledOff, ["intencao"]);
 });
+
+test("getRitualCapacityState with unlimited option allows adding rituals on Carnamal sheets without INT", () => {
+  const carnamalVars = { VIT: 2, SAN: 2, FS: "1d6", MT: "1d8" };
+  const withoutUnlimited = getRitualCapacityState([], carnamalVars, "executivo");
+  assert.equal(withoutUnlimited.limit, 0);
+  assert.equal(withoutUnlimited.canAdd, false);
+
+  const rituals = [1, 2, 3].map((id) => createDefaultRitual(id));
+  const withUnlimited = getRitualCapacityState(rituals, carnamalVars, "executivo", {
+    unlimited: true,
+  });
+  assert.equal(withUnlimited.count, 3);
+  assert.equal(withUnlimited.canAdd, true);
+  assert.equal(withUnlimited.isAtLimit, false);
+  assert.equal(withUnlimited.isOverLimit, false);
+  assert.equal(withUnlimited.unlimited, true);
+});
+
