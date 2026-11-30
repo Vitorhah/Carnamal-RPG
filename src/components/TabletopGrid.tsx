@@ -864,7 +864,7 @@ export function TabletopGrid({
     >
       
       {/* 1. MAP HEADER OVERLAYS */}
-      <div className="absolute top-4 left-4 z-40 bg-black/90 backdrop-blur-md border border-[#1A1A1A] p-4 rounded-none shadow-[0_4px_30px_rgba(0,0,0,0.8)] flex flex-wrap gap-4 items-center max-w-[calc(150px+40vw)] sm:max-w-xl hud-ui animate-in fade-in zoom-in-95">
+      <div className="absolute top-4 left-4 z-40 bg-black/95 border border-[#1A1A1A] p-4 rounded-none shadow-[0_4px_20px_rgba(0,0,0,0.8)] flex flex-wrap gap-4 items-center max-w-[calc(150px+40vw)] sm:max-w-xl hud-ui animate-in fade-in duration-150">
         <div>
           <h3 className="font-black text-blood-red uppercase tracking-widest text-xs flex items-center gap-1.5"><Sparkles size={14} className="text-yellow-500 animate-pulse"/> Canva Tabletop</h3>
           <p className="text-[9px] text-gray-500 uppercase tracking-widest mt-0.5">Sincronização em tempo real</p>
@@ -1099,6 +1099,8 @@ export function TabletopGrid({
                         <img 
                           src={obj.customImage}
                           alt={obj.name}
+                          loading="lazy"
+                          decoding="async"
                           className="w-full h-full rounded-full object-cover select-none pointer-events-none"
                           referrerPolicy="no-referrer"
                         />
@@ -1211,7 +1213,7 @@ export function TabletopGrid({
 
       {/* MAP PAINT CONFIGURATION */}
       {isMestreAuth && (activeTool === 'create_floor' || activeTool === 'create_wall' || activeTool === 'erase') && (
-        <div className="absolute bottom-6 left-4 z-40 bg-black/95 backdrop-blur-md border border-neutral-800 p-4 rounded-none shadow-2xl max-w-sm hud-ui animate-in slide-in-from-left-5">
+        <div className="absolute bottom-6 left-4 z-40 bg-black/95 border border-neutral-800 p-4 rounded-none shadow-2xl max-w-sm hud-ui animate-in fade-in duration-150">
           <div className="flex justify-between items-center border-b border-white/10 pb-1.5 mb-2.5">
             <div className="flex items-center gap-1.5 text-gray-300 font-extrabold uppercase text-[10px] tracking-wider">
               {activeTool === 'create_floor' && <PaintBucket size={12} className="text-purple-400" />}
@@ -1253,7 +1255,7 @@ export function TabletopGrid({
       )}
 
       {/* 3. FIXED LATERAL CANVA HOTBAR MENU (Direita) */}
-      <div className="absolute bottom-24 left-1/2 -translate-x-1/2 sm:left-auto sm:transform-none sm:right-4 sm:top-1/2 sm:-translate-y-1/2 z-40 bg-black/95 backdrop-blur-md border border-[#1A1A1A] p-2 sm:p-3 rounded-none flex flex-row sm:flex-col gap-2 sm:gap-3.5 shadow-2xl items-center hud-ui animate-in fade-in zoom-in-95">
+      <div className="absolute bottom-24 left-1/2 -translate-x-1/2 sm:left-auto sm:transform-none sm:right-4 sm:top-1/2 sm:-translate-y-1/2 z-40 bg-black/95 border border-[#1A1A1A] p-2 sm:p-3 rounded-none flex flex-row sm:flex-col gap-2 sm:gap-3.5 shadow-2xl items-center hud-ui animate-in fade-in duration-150">
         <span className="hidden sm:block text-[8px] font-black uppercase text-gray-500 tracking-widest border-b border-white/5 pb-1 w-full text-center">Menu</span>
 
         {/* 1. SELECT TOOL BUTTON */}
@@ -1344,7 +1346,7 @@ export function TabletopGrid({
 
       {/* 4. OBJECT CONFIGURATIONS PANEL & TRANSFORMATION ACTIONS BAR */}
       {selectedObjectId && selectedObject && (
-        <div className="absolute bottom-20 left-4 right-4 sm:left-auto sm:w-80 z-40 bg-black/95 backdrop-blur-md border border-[#1A1A1A] p-4 rounded-none shadow-2xl hud-ui animate-in slide-in-from-bottom-5">
+        <div className="absolute bottom-20 left-4 right-4 sm:left-auto sm:w-80 z-40 bg-black/95 border border-[#1A1A1A] p-4 rounded-none shadow-2xl hud-ui animate-in fade-in duration-150">
           <div className="flex justify-between items-center border-b border-white/15 pb-2 mb-3">
             <div>
               <h4 className="font-extrabold text-white text-xs uppercase tracking-wider">{selectedObject.name}</h4>
@@ -1606,7 +1608,7 @@ export function TabletopGrid({
 
       {/* FLOATING ZOOM KNOB (Mobile PixelStudio style) */}
       <div 
-        className="absolute bottom-24 right-4 sm:right-20 z-40 bg-black/80 backdrop-blur border border-white/20 rounded-full w-12 h-12 flex items-center justify-center shadow-lg touch-none hud-ui cursor-ns-resize"
+        className="absolute bottom-24 right-4 sm:right-20 z-40 bg-black/90 border border-white/20 rounded-full w-12 h-12 flex items-center justify-center shadow-lg touch-none hud-ui cursor-ns-resize"
         onPointerDown={handleZoomKnobStart}
         onPointerMove={handleZoomKnobMove}
         onPointerUp={handleZoomKnobEnd}
@@ -1621,7 +1623,7 @@ export function TabletopGrid({
 
       {/* POPUP: ADicionar novo TOKEN / NPC */}
       {isMestreAuth && showAddTokenModal && (
-        <div className="fixed inset-0 bg-black/95 z-[250] flex items-center justify-center p-4 backdrop-blur-sm hud-ui">
+        <div className="fixed inset-0 bg-black/92 z-[250] flex items-center justify-center p-4 hud-ui">
           <div className="bg-[#0a0a0a] border border-[#1A1A1A] max-w-sm w-full rounded-none p-6 flex flex-col gap-5 shadow-2xl animate-in fade-in zoom-in-95">
             <div className="flex justify-between items-center border-b border-white/10 pb-3">
               <h3 className="font-extrabold text-blood-red uppercase tracking-widest text-sm flex items-center gap-1.5"><User size={16}/> Inserir Token</h3>
@@ -1721,7 +1723,7 @@ export function TabletopGrid({
 
       {/* POPUP: GERENCIADOR DE MAPAS / CENÁRIOS SALVOS EM SLOTS */}
       {isMestreAuth && showScenarioModal && (
-        <div className="fixed inset-0 bg-black/95 z-[250] flex items-center justify-center p-4 backdrop-blur-sm hud-ui">
+        <div className="fixed inset-0 bg-black/92 z-[250] flex items-center justify-center p-4 hud-ui">
           <div className="bg-[#0a0a0a] border border-[#1A1A1A] max-w-md w-full rounded-none p-6 sm:p-8 flex flex-col gap-5 shadow-2xl animate-in fade-in zoom-in-95">
             <div className="flex justify-between items-center border-b border-white/10 pb-3">
               <div>

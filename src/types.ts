@@ -7,6 +7,9 @@ export interface RPGCharacter {
   hp: { current: number; max: number };
   pe: { current: number; max: number };
   sm?: { current: number; max: number }; // Sanidade Mental (SM)
+  ep?: number; // Exposição Paranormal (0-1000, editável apenas pelo Mestre)
+  lv?: number; // Nível do personagem (>= 1, define o limite máximo dos atributos)
+  profile?: import("./utils/profiles").CharacterProfileId;
   san: { current: number; max: number }; // PV and PE in rules are PV, PE, Sanidade
   attributes: {
     AGL: number;
@@ -33,6 +36,10 @@ export interface RPGCharacter {
   };
   inventory: string[];
   status: string[]; // e.g. "SANG", "FRAT", "MED", "CORR", "LOUC"
+  statusEffects?: import("./utils/statusEffects").StatusEffect[];
+  ultimoSuspiro?: import("./utils/ultimoSuspiro").UltimoSuspiroState;
+  pdis?: import("./utils/pdi").PdiItem[];
+  rituals?: import("./utils/rituals").RitualItem[];
   initiativeRoll?: number;
 }
 
@@ -48,95 +55,53 @@ export type GameMode = "demologia" | "rl";
 export interface GameModeConfig {
   globalMode: GameMode;
   playerModes?: Record<string, GameMode>;
-}
-
-export interface StatusEffectItem {
-  name: string;
-  color: string;
-}
-
-export const STATUS_COLOR_PALETTE: { label: string; value: string }[] = [
-  { label: "Sangue / Dano", value: "#ef4444" },
-  { label: "Veneno / Ácido", value: "#10b981" },
-  { label: "Atordoado / Alerta", value: "#f59e0b" },
-  { label: "Mental / Oculto", value: "#a855f7" },
-  { label: "Frio / Controle", value: "#3b82f6" },
-  { label: "Elétrico / Espectral", value: "#06b6d4" },
-  { label: "Ilusão / Carmesim", value: "#ec4899" },
-  { label: "Exaustão / Neutro", value: "#9ca3af" },
-];
-
-export function normalizeStatusEffects(raw: any): StatusEffectItem[] {
-  if (!Array.isArray(raw)) return [];
-  const result: StatusEffectItem[] = [];
-  for (const item of raw) {
-    if (typeof item === "string") {
-      const trimmed = item.trim();
-      if (trimmed) {
-        result.push({ name: trimmed, color: "#ef4444" });
-      }
-    } else if (item && typeof item === "object" && typeof item.name === "string") {
-      const trimmed = item.name.trim();
-      if (trimmed) {
-        result.push({
-          name: trimmed,
-          color: typeof item.color === "string" && item.color.trim() ? item.color.trim() : "#ef4444",
-        });
-      }
-    }
-  }
-  return result;
-}
-
-export interface PericiaItem {
-  id: string;
-  name: string;
-  desc: string;
-  active: boolean;
-  fsBuff: string;
-  fsDebuff: string;
-  mtBuff: string;
-  mtDebuff: string;
-}
-
-export const VALID_PERICIA_DICE = ["", "1d4", "1d6", "1d8", "1d10", "1d12", "1d20"] as const;
-
-export const DEFAULT_PERICIAS: PericiaItem[] = [
-  {
-    id: "pericia_ladino",
-    name: "Ladino",
-    desc: "Quando nas sombras recebe buffs",
-    active: false,
-    fsBuff: "1d4",
-    fsDebuff: "",
-    mtBuff: "",
-    mtDebuff: "",
-  },
-];
-
-export function normalizePericias(raw: any, fallback: PericiaItem[] = DEFAULT_PERICIAS): PericiaItem[] {
-  if (!Array.isArray(raw)) {
-    return fallback.map((item) => ({ ...item }));
-  }
-  const validSet = new Set<string>(VALID_PERICIA_DICE);
-  const sanitizeDie = (val: any): string => {
-    if (typeof val !== "string") return "";
-    const clean = val.trim().toLowerCase().replace(/^[+-]/, "");
-    return validSet.has(clean) ? clean : "";
-  };
-
-  return raw
-    .filter((item) => item && typeof item === "object")
-    .map((item, idx) => ({
-      id: typeof item.id === "string" && item.id.trim() ? item.id.trim() : `pericia_${idx}_${Date.now()}`,
-      name: typeof item.name === "string" ? item.name : "Nova Perícia",
-      desc: typeof item.desc === "string" ? item.desc : "",
-      active: Boolean(item.active),
-      fsBuff: sanitizeDie(item.fsBuff),
-      fsDebuff: sanitizeDie(item.fsDebuff),
-      mtBuff: sanitizeDie(item.mtBuff),
-      mtDebuff: sanitizeDie(item.mtDebuff),
-    }));
+  skipTransition?: boolean;
 }
 
 export * from "./types/events";
+export * from "./types/handouts";
+export type { StatusEffect } from "./utils/statusEffects";
+export type { UltimoSuspiroState } from "./utils/ultimoSuspiro";
+export {
+  DEMOLOGIA_STAT_KEYS,
+  DEMOLOGIA_STAT_LABELS,
+  VALID_PDI_DICE,
+  DEFAULT_PDIS,
+  normalizePdis,
+} from "./utils/pdi";
+export type {
+  DemologiaStatKey,
+  PdiDiceValue,
+  PdiStatModifier,
+  PdiItem,
+} from "./utils/pdi";
+export {
+  CHARACTER_PROFILES,
+  CHARACTER_PROFILE_LIST,
+  DEFAULT_CHARACTER_PROFILE,
+  normalizeCharacterProfile,
+} from "./utils/profiles";
+export type {
+  CharacterProfileId,
+  CharacterProfileSymbol,
+  CharacterProfileDefinition,
+} from "./utils/profiles";
+export {
+  RITUAL_AFFILIATIONS,
+  RITUAL_AFFILIATION_LIST,
+  RITUAL_TEST_FORMULA,
+  normalizeRituals,
+  getRitualLimit,
+  getRitualCapacityState,
+  evaluateRitualTestOutcome,
+} from "./utils/rituals";
+export type {
+  RitualAffiliationId,
+  RitualAffiliationDefinition,
+  RitualLevel,
+  RitualItem,
+  RitualCapacityState,
+  RitualTestOutcome,
+} from "./utils/rituals";
+
+

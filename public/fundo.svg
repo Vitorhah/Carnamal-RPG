@@ -1,0 +1,625 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%">
+  <defs>
+    <!-- 1. BASE CRIMSON CRUMPLED PAPER GRADIENT -->
+    <linearGradient id="crimsonPaperBase" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#5d090e" />
+      <stop offset="45%" stop-color="#760e14" />
+      <stop offset="78%" stop-color="#4c060a" />
+      <stop offset="100%" stop-color="#350306" />
+    </linearGradient>
+
+    <linearGradient id="paperFoldLight" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#a82026" stop-opacity="0.22" />
+      <stop offset="50%" stop-color="#5a080d" stop-opacity="0" />
+      <stop offset="100%" stop-color="#1a0203" stop-opacity="0.32" />
+    </linearGradient>
+
+    <!-- 2. VINTAGE RED & LINEN GINGHAM PLAID PATTERN (TRUE 1:1 SQUARES AT ANY VIEWPORT) -->
+    <pattern id="ginghamPlaid" width="84" height="84" patternUnits="userSpaceOnUse">
+      <!-- Base aged cream/linen -->
+      <rect width="84" height="84" fill="#b79f84" />
+      <!-- Horizontal & vertical medium burgundy-rose woven bands -->
+      <rect x="0" y="0" width="84" height="42" fill="#7d2525" fill-opacity="0.56" />
+      <rect x="0" y="0" width="42" height="84" fill="#7d2525" fill-opacity="0.56" />
+      <!-- Deep crimson intersection square -->
+      <rect x="0" y="0" width="42" height="42" fill="#5e090e" fill-opacity="0.88" />
+      <!-- Subtle horizontal linen weave threads (lightweight pure vector) -->
+      <g stroke="#2a0a07" stroke-opacity="0.14" stroke-width="1">
+        <line x1="0" y1="3" x2="84" y2="3" />
+        <line x1="0" y1="9" x2="84" y2="9" />
+        <line x1="0" y1="15" x2="84" y2="15" />
+        <line x1="0" y1="21" x2="84" y2="21" />
+        <line x1="0" y1="27" x2="84" y2="27" />
+        <line x1="0" y1="33" x2="84" y2="33" />
+        <line x1="0" y1="39" x2="84" y2="39" />
+        <line x1="0" y1="45" x2="84" y2="45" />
+        <line x1="0" y1="51" x2="84" y2="51" />
+        <line x1="0" y1="57" x2="84" y2="57" />
+        <line x1="0" y1="63" x2="84" y2="63" />
+        <line x1="0" y1="69" x2="84" y2="69" />
+        <line x1="0" y1="75" x2="84" y2="75" />
+        <line x1="0" y1="81" x2="84" y2="81" />
+      </g>
+      <!-- Subtle vertical linen weave threads -->
+      <g stroke="#f5e6cf" stroke-opacity="0.1" stroke-width="1">
+        <line x1="6" y1="0" x2="6" y2="84" />
+        <line x1="18" y1="0" x2="18" y2="84" />
+        <line x1="30" y1="0" x2="30" y2="84" />
+        <line x1="48" y1="0" x2="48" y2="84" />
+        <line x1="60" y1="0" x2="60" y2="84" />
+        <line x1="72" y1="0" x2="72" y2="84" />
+      </g>
+      <!-- Subtle diagonal twill accent on woven cross squares -->
+      <path d="M42,0 L84,42 M56,0 L84,28 M70,0 L84,14 M42,14 L70,42 M42,28 L56,42" stroke="#3c070a" stroke-opacity="0.12" stroke-width="1.2" />
+      <path d="M0,42 L42,84 M14,42 L42,70 M28,42 L42,56 M0,56 L28,84 M0,70 L14,84" stroke="#3c070a" stroke-opacity="0.12" stroke-width="1.2" />
+    </pattern>
+
+    <!-- 3. TORN SCRAPBOOK MASK (PERCENTAGE SPACE) -->
+    <clipPath id="tornPlaidClip" clipPathUnits="objectBoundingBox">
+      <path d="
+        M 0,0
+        L 0.04,0
+        L 0.09,0.02
+        L 0.14,0.032
+        L 0.21,0.036
+        L 0.27,0.052
+        L 0.34,0.068
+        L 0.41,0.088
+        L 0.49,0.096
+        L 0.54,0.128
+        L 0.58,0.162
+        L 0.65,0.178
+        L 0.72,0.198
+        L 0.77,0.236
+        L 0.82,0.285
+        L 0.88,0.326
+        L 0.94,0.355
+        L 1.0,0.375
+        L 1.0,0.545
+        L 0.97,0.57
+        L 0.955,0.61
+        L 0.945,0.652
+        L 0.90,0.678
+        L 0.84,0.705
+        L 0.80,0.745
+        L 0.78,0.82
+        L 0.79,0.92
+        L 0.77,1.0
+        L 0,1.0
+        Z
+      " />
+    </clipPath>
+
+    <!-- 4. WAX SEAL GRADIENTS -->
+    <radialGradient id="waxSealOuter" cx="38%" cy="32%" r="68%">
+      <stop offset="0%" stop-color="#9e1419" />
+      <stop offset="48%" stop-color="#6e090e" />
+      <stop offset="85%" stop-color="#450407" />
+      <stop offset="100%" stop-color="#280204" />
+    </radialGradient>
+    <radialGradient id="waxSealInner" cx="42%" cy="38%" r="60%">
+      <stop offset="0%" stop-color="#7c0e13" />
+      <stop offset="70%" stop-color="#58060a" />
+      <stop offset="100%" stop-color="#380305" />
+    </radialGradient>
+
+    <!-- 5. FAIRY LIGHT & CANDLE GLOW GRADIENTS (LIGHTWEIGHT PURE RADIAL) -->
+    <radialGradient id="fairyGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fffce6" stop-opacity="1" />
+      <stop offset="28%" stop-color="#ffdc85" stop-opacity="0.88" />
+      <stop offset="62%" stop-color="#f09a38" stop-opacity="0.32" />
+      <stop offset="100%" stop-color="#c95b12" stop-opacity="0" />
+    </radialGradient>
+
+    <radialGradient id="candleAura" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffdf8a" stop-opacity="0.72" />
+      <stop offset="45%" stop-color="#e87a24" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="#a82a0a" stop-opacity="0" />
+    </radialGradient>
+
+    <linearGradient id="candleBodyRed" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#4e0509" />
+      <stop offset="26%" stop-color="#b5171e" />
+      <stop offset="45%" stop-color="#de3539" />
+      <stop offset="72%" stop-color="#8b0c12" />
+      <stop offset="100%" stop-color="#380306" />
+    </linearGradient>
+
+    <linearGradient id="flameGrad" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#fffef2" />
+      <stop offset="45%" stop-color="#ffe27a" />
+      <stop offset="85%" stop-color="#f58b1f" />
+      <stop offset="100%" stop-color="#c73c08" />
+    </linearGradient>
+
+    <!-- 6. BAUBLE & BOW GRADIENTS -->
+    <radialGradient id="baubleVelvet" cx="34%" cy="30%" r="68%">
+      <stop offset="0%" stop-color="#9e1b23" />
+      <stop offset="55%" stop-color="#690a10" />
+      <stop offset="100%" stop-color="#2e0306" />
+    </radialGradient>
+
+    <linearGradient id="velvetBow" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#381018" />
+      <stop offset="50%" stop-color="#1e060b" />
+      <stop offset="100%" stop-color="#110205" />
+    </linearGradient>
+
+    <linearGradient id="wickerBasket" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#261910" />
+      <stop offset="38%" stop-color="#533a27" />
+      <stop offset="72%" stop-color="#3b281a" />
+      <stop offset="100%" stop-color="#1b110a" />
+    </linearGradient>
+
+    <!-- 7. VINTAGE DARK VIGNETTE FOR UI CONTRAST -->
+    <radialGradient id="vintageVignette" cx="48%" cy="46%" r="72%">
+      <stop offset="0%" stop-color="#140605" stop-opacity="0.06" />
+      <stop offset="68%" stop-color="#140405" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#090203" stop-opacity="0.54" />
+    </radialGradient>
+  </defs>
+
+  <!-- ==================== LAYER 1: DEEP CRIMSON CRUMPLED PAPER BASE ==================== -->
+  <rect width="100%" height="100%" fill="url(#crimsonPaperBase)" />
+  <svg width="100%" height="100%" viewBox="0 0 1000 1000" preserveAspectRatio="none">
+    <!-- Crease folds on exposed upper-right & lower-right crimson paper -->
+    <polygon points="410,0 560,0 520,240 430,150" fill="url(#paperFoldLight)" />
+    <polygon points="560,0 780,0 840,290 520,240" fill="#2d0306" fill-opacity="0.24" />
+    <polygon points="780,0 1000,0 1000,390 840,290" fill="url(#paperFoldLight)" />
+    <polygon points="760,640 1000,520 1000,1000 740,1000" fill="#2b0306" fill-opacity="0.28" />
+    <polyline points="428,0 445,160 580,260 885,335 1000,382" fill="none" stroke="#180102" stroke-opacity="0.32" stroke-width="5" />
+    <polyline points="720,0 740,190 920,310" fill="none" stroke="#b52d32" stroke-opacity="0.14" stroke-width="2" />
+  </svg>
+
+  <!-- ==================== LAYER 2: TORN GINGHAM PLAID SCRAPBOOK SHEET ==================== -->
+  <!-- Subtle shadow under torn paper edge -->
+  <svg width="100%" height="100%" viewBox="0 0 1000 1000" preserveAspectRatio="none">
+    <path
+      d="M 40,0 L 90,20 L 140,32 L 210,36 L 270,52 L 340,68 L 410,88 L 490,96 L 540,128 L 580,162 L 650,178 L 720,198 L 770,236 L 820,285 L 880,326 L 940,355 L 1000,375"
+      fill="none"
+      stroke="#180203"
+      stroke-opacity="0.58"
+      stroke-width="12"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M 1000,545 L 970,570 L 955,610 L 945,652 L 900,678 L 840,705 L 800,745"
+      fill="none"
+      stroke="#180203"
+      stroke-opacity="0.55"
+      stroke-width="11"
+      stroke-linejoin="round"
+    />
+  </svg>
+
+  <!-- Clipped 1:1 gingham fabric sheet -->
+  <rect width="100%" height="100%" fill="url(#ginghamPlaid)" clip-path="url(#tornPlaidClip)" />
+
+  <!-- Crisp torn white/parchment paper fibers along the tear edges -->
+  <svg width="100%" height="100%" viewBox="0 0 1000 1000" preserveAspectRatio="none">
+    <path
+      d="M 38,0 L 89,20 L 140,32 L 210,36 L 270,52 L 340,68 L 410,88 L 490,96 L 540,128 L 580,162 L 650,178 L 720,198 L 770,236 L 820,285 L 880,326 L 940,355 L 1000,375"
+      fill="none"
+      stroke="#dfd3c3"
+      stroke-opacity="0.88"
+      stroke-width="3.6"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M 41,2 L 92,22 L 143,34 L 212,38 L 272,54 L 342,70 L 412,90 L 492,98 L 542,130 L 582,164 L 652,180 L 722,200 L 772,238 L 822,287 L 882,328 L 942,357 L 1000,377"
+      fill="none"
+      stroke="#ffffff"
+      stroke-opacity="0.45"
+      stroke-width="1.3"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M 1000,545 L 970,570 L 955,610 L 945,652 L 900,678 L 840,705 L 800,745"
+      fill="none"
+      stroke="#dfd3c3"
+      stroke-opacity="0.86"
+      stroke-width="3.4"
+      stroke-linejoin="round"
+    />
+  </svg>
+
+  <!-- ==================== LAYER 3: TOP-RIGHT WAX SEAL & ANTIQUE ROSES (PROPORTIONAL) ==================== -->
+  <svg x="54%" y="0%" width="46%" height="44%" viewBox="0 0 460 440" preserveAspectRatio="xMaxYMin meet">
+    <!-- CRIMSON WAX SEAL -->
+    <g transform="translate(155, 76)">
+      <!-- Drop shadow -->
+      <ellipse cx="4" cy="7" rx="52" ry="50" fill="#180102" fill-opacity="0.58" />
+      <!-- Organic melted wax silhouette -->
+      <path
+        d="M -2,-50 C 20,-52 44,-38 49,-15 C 55,6 46,34 26,45 C 8,55 -20,52 -36,37 C -52,22 -54,-6 -45,-25 C -36,-44 -20,-48 -2,-50 Z"
+        fill="url(#waxSealOuter)"
+        stroke="#2a0204"
+        stroke-width="2"
+      />
+      <!-- Raised wax rim highlight -->
+      <path
+        d="M -36,-22 C -26,-40 -4,-46 18,-41 C 34,-37 43,-24 44,-8"
+        fill="none"
+        stroke="#c9363b"
+        stroke-opacity="0.42"
+        stroke-width="3.2"
+        stroke-linecap="round"
+      />
+      <!-- Inner stamped basin -->
+      <circle cx="0" cy="0" r="35" fill="url(#waxSealInner)" stroke="#380306" stroke-width="2.2" />
+      <circle cx="0" cy="0" r="31" fill="none" stroke="#991a1f" stroke-opacity="0.48" stroke-width="1.2" />
+      <!-- Embossed vintage rose motif inside wax seal -->
+      <g fill="none" stroke="#8f181d" stroke-width="2" stroke-linecap="round">
+        <path d="M 0,18 L 0,-2" stroke="#3c0306" stroke-width="2.5" />
+        <path d="M 0,12 C -10,12 -15,6 -16,1 C -9,2 -4,5 0,12 Z" fill="#4c0609" stroke="#9a1e23" stroke-width="1" />
+        <path d="M 0,10 C 10,10 16,4 17,-2 C 10,-1 5,3 0,10 Z" fill="#4c0609" stroke="#9a1e23" stroke-width="1" />
+        <circle cx="0" cy="-9" r="12" fill="#52060a" stroke="#9f1e23" stroke-width="1.4" />
+        <path d="M -7,-11 C -4,-17 5,-17 8,-11 C 9,-5 3,-1 -3,-3 C -7,-5 -6,-11 -1,-12 C 3,-12 4,-8 1,-7" stroke="#ad282d" stroke-width="1.6" />
+      </g>
+    </g>
+
+    <!-- CASCADING ANTIQUE ROSES & FOLIAGE VINE (TOP RIGHT) -->
+    <g transform="translate(260, -8)">
+      <!-- Dark foliage backdrop leaves -->
+      <g fill="#222b1b" stroke="#13190f" stroke-width="1.2">
+        <ellipse cx="42" cy="52" rx="28" ry="13" transform="rotate(-32 42 52)" />
+        <ellipse cx="145" cy="64" rx="30" ry="14" transform="rotate(24 145 64)" />
+        <ellipse cx="66" cy="118" rx="32" ry="14" transform="rotate(-18 66 118)" />
+        <ellipse cx="152" cy="148" rx="30" ry="13" transform="rotate(34 152 148)" />
+        <ellipse cx="95" cy="192" rx="28" ry="13" transform="rotate(-28 95 192)" />
+        <ellipse cx="144" cy="236" rx="26" ry="12" transform="rotate(22 144 236)" />
+        <ellipse cx="116" cy="285" rx="22" ry="10" transform="rotate(-38 116 285)" />
+        <ellipse cx="136" cy="316" rx="18" ry="8" transform="rotate(28 136 316)" />
+      </g>
+      <!-- Mid olive-sage leaves -->
+      <g fill="#3a452d" fill-opacity="0.92">
+        <ellipse cx="30" cy="76" rx="22" ry="9" transform="rotate(-48 30 76)" />
+        <ellipse cx="110" cy="40" rx="24" ry="10" transform="rotate(14 110 40)" />
+        <ellipse cx="48" cy="142" rx="23" ry="9" transform="rotate(-24 48 142)" />
+        <ellipse cx="166" cy="116" rx="24" ry="10" transform="rotate(42 166 116)" />
+        <ellipse cx="78" cy="222" rx="22" ry="9" transform="rotate(-36 78 222)" />
+        <ellipse cx="156" cy="202" rx="20" ry="8" transform="rotate(35 156 202)" />
+        <ellipse cx="102" cy="262" rx="18" ry="8" transform="rotate(-46 102 262)" />
+        <ellipse cx="132" cy="340" rx="15" ry="6" transform="rotate(-20 132 340)" />
+        <ellipse cx="116" cy="356" rx="12" ry="5" transform="rotate(-55 116 356)" />
+      </g>
+
+      <!-- Vintage Crimson Roses (layered petals) -->
+      <!-- Rose 1 (top left) -->
+      <g transform="translate(52, 42)">
+        <circle r="22" fill="#4c090d" />
+        <circle cx="-4" cy="-3" r="16" fill="#7d191e" />
+        <circle cx="4" cy="2" r="13" fill="#9c292b" />
+        <path d="M -9,-4 C -5,-12 7,-11 9,-3 C 10,5 2,9 -5,6 C -9,3 -7,-4 -1,-5 C 3,-5 4,-1 0,0" fill="none" stroke="#c96b5c" stroke-opacity="0.72" stroke-width="2" />
+      </g>
+      <!-- Rose 2 (top center-right) -->
+      <g transform="translate(118, 66)">
+        <circle r="25" fill="#46070b" />
+        <circle cx="-3" cy="-2" r="18" fill="#7c161b" />
+        <circle cx="3" cy="2" r="14" fill="#9b2629" />
+        <path d="M -10,-4 C -5,-13 8,-12 10,-3 C 11,6 2,10 -6,6 C -10,3 -8,-5 -1,-6 C 3,-6 5,-1 0,1" fill="none" stroke="#cf7564" stroke-opacity="0.72" stroke-width="2.1" />
+      </g>
+      <!-- Rose 3 (mid left) -->
+      <g transform="translate(72, 118)">
+        <circle r="21" fill="#48080c" />
+        <circle cx="-3" cy="-2" r="15" fill="#821b20" />
+        <circle cx="3" cy="2" r="11" fill="#a83333" />
+        <path d="M -7,-3 C -4,-9 6,-9 8,-2 C 8,4 2,7 -4,5 C -7,3 -5,-3 0,-4" fill="none" stroke="#d98472" stroke-opacity="0.7" stroke-width="1.8" />
+      </g>
+      <!-- Rose 4 (mid right) -->
+      <g transform="translate(132, 142)">
+        <circle r="22" fill="#45070b" />
+        <circle cx="-2" cy="-2" r="16" fill="#7b151a" />
+        <circle cx="3" cy="2" r="12" fill="#9e292b" />
+        <path d="M -8,-3 C -4,-10 7,-10 9,-2 C 9,5 2,8 -5,5 C -8,3 -6,-4 0,-4" fill="none" stroke="#ce7262" stroke-opacity="0.7" stroke-width="1.9" />
+      </g>
+      <!-- Rose 5 (lower cluster) -->
+      <g transform="translate(108, 198)">
+        <circle r="20" fill="#48080c" />
+        <circle cx="-2" cy="-2" r="14" fill="#851c20" />
+        <circle cx="2" cy="1" r="10" fill="#a83333" />
+        <path d="M -6,-2 C -3,-8 5,-8 7,-2 C 7,4 1,6 -4,4" fill="none" stroke="#d98573" stroke-opacity="0.72" stroke-width="1.7" />
+      </g>
+      <!-- Rose 6 (small bud) -->
+      <g transform="translate(134, 248)">
+        <circle r="14" fill="#4d090e" />
+        <circle cx="-1" cy="-1" r="9.5" fill="#8c1f24" />
+        <path d="M -5,-2 C -2,-6 4,-6 5,-1 C 5,3 1,5 -3,3" fill="none" stroke="#d47b6a" stroke-opacity="0.7" stroke-width="1.5" />
+      </g>
+      <!-- Rose 7 (tiny trailing bud) -->
+      <g transform="translate(116, 294)">
+        <circle r="10" fill="#520a0f" />
+        <circle r="6" fill="#962428" />
+      </g>
+    </g>
+  </svg>
+
+  <!-- ==================== LAYER 4: BOTTOM-RIGHT GOTHIC CHRISTMAS TREE (PROPORTIONAL) ==================== -->
+  <svg x="48%" y="34%" width="52%" height="66%" viewBox="0 0 520 660" preserveAspectRatio="xMaxYMax meet">
+    <g transform="translate(14, 12)">
+      <!-- Soft warm ambient light behind lower tree -->
+      <ellipse cx="286" cy="465" rx="185" ry="155" fill="url(#candleAura)" opacity="0.52" />
+
+      <!-- Wicker basket base -->
+      <path d="M 218,608 L 354,608 L 372,660 L 200,660 Z" fill="url(#wickerBasket)" stroke="#160d07" stroke-width="2" />
+      <g stroke="#1c110a" stroke-opacity="0.55" stroke-width="1.6">
+        <line x1="214" y1="620" x2="358" y2="620" />
+        <line x1="210" y1="632" x2="362" y2="632" />
+        <line x1="206" y1="644" x2="366" y2="644" />
+        <line x1="234" y1="608" x2="226" y2="660" />
+        <line x1="260" y1="608" x2="255" y2="660" />
+        <line x1="286" y1="608" x2="286" y2="660" />
+        <line x1="312" y1="608" x2="317" y2="660" />
+        <line x1="338" y1="608" x2="346" y2="660" />
+      </g>
+
+      <!-- Tree Deep Evergreen Base Silhouette (Organic Feathered Pine Boughs) -->
+      <path
+        d="M 286,34
+           C 291,56 297,74 307,92 L 297,91 C 309,112 322,128 334,146 L 319,144
+           C 334,168 349,188 364,208 L 344,205 C 362,232 380,256 396,280 L 372,276
+           C 392,306 412,334 428,362 L 400,356 C 422,390 444,422 462,452 L 428,444
+           C 452,480 474,514 494,544 L 456,536 C 474,562 490,582 504,598
+           C 476,608 446,606 420,614 C 392,622 364,616 336,622 C 314,627 298,628 286,628
+           C 274,628 258,627 236,622 C 208,616 180,622 152,614 C 126,606 96,608 68,598
+           C 82,582 98,562 116,536 L 78,544 C 98,514 120,480 144,444 L 110,452
+           C 128,422 150,390 172,356 L 144,362 C 160,334 180,306 200,276 L 176,280
+           C 192,256 210,232 228,205 L 208,208 C 223,188 238,168 253,144 L 238,146
+           C 250,128 263,112 275,91 L 265,92 C 275,74 281,56 286,34 Z"
+        fill="#0c150a"
+      />
+
+      <!-- Feathered Organic Pine Boughs Tiered Layers -->
+      <g fill="#182914" stroke="#0b1409" stroke-width="1">
+        <!-- Tier 1 (crown) -->
+        <path d="M286,48 L302,82 L294,80 L314,116 L299,112 L308,132 L286,124 L264,132 L273,112 L258,116 L278,80 L270,82 Z" />
+        <!-- Tier 2 -->
+        <path d="M286,98 L314,138 L304,136 L336,178 L318,174 L330,196 L302,188 L286,202 L270,188 L242,196 L254,174 L236,178 L268,136 L258,138 Z" />
+        <!-- Tier 3 -->
+        <path d="M286,158 L330,204 L316,202 L364,252 L342,248 L358,274 L320,264 L286,278 L252,264 L214,274 L230,248 L208,252 L256,202 L242,204 Z" />
+        <!-- Tier 4 -->
+        <path d="M286,226 L346,278 L330,276 L392,334 L366,328 L386,356 L338,344 L286,362 L234,344 L186,356 L206,328 L180,334 L242,276 L226,278 Z" />
+        <!-- Tier 5 -->
+        <path d="M286,304 L364,364 L344,360 L424,424 L394,418 L416,448 L358,434 L286,454 L214,434 L156,448 L178,418 L148,424 L228,360 L208,364 Z" />
+        <!-- Tier 6 -->
+        <path d="M286,388 L386,454 L362,450 L458,518 L424,510 L448,542 L378,526 L286,548 L194,526 L124,542 L148,510 L114,518 L210,450 L186,454 Z" />
+        <!-- Tier 7 (lower skirt) -->
+        <path d="M286,472 L404,536 L382,534 L486,592 L446,592 L462,608 L394,606 L340,618 L286,620 L232,618 L178,606 L110,608 L126,592 L86,592 L190,534 L168,536 Z" />
+      </g>
+
+      <!-- Warm-Lit Moss & Evergreen Needle Clusters (Handcrafted Texture) -->
+      <g fill="#2b4222" fill-opacity="0.9">
+        <path d="M286,84 L304,124 L292,120 L286,134 L280,120 L268,124 Z" />
+        <path d="M262,152 L286,188 L266,184 L244,194 L254,172 Z" />
+        <path d="M310,152 L318,172 L328,194 L306,184 L286,188 Z" />
+        <path d="M242,226 L278,266 L248,260 L214,272 L232,246 Z" />
+        <path d="M330,226 L340,246 L358,272 L324,260 L294,266 Z" />
+        <path d="M218,308 L268,350 L232,342 L188,354 L208,326 Z" />
+        <path d="M354,308 L364,326 L384,354 L340,342 L304,350 Z" />
+        <path d="M192,394 L254,440 L212,432 L158,446 L182,416 Z" />
+        <path d="M380,394 L390,416 L414,446 L360,432 L318,440 Z" />
+        <path d="M164,482 L242,534 L194,524 L126,540 L152,508 Z" />
+        <path d="M408,482 L420,508 L446,540 L378,524 L330,534 Z" />
+        <path d="M142,556 L228,604 L176,598 L98,602 L128,576 Z" />
+        <path d="M430,556 L444,576 L474,602 L396,598 L344,604 Z" />
+        <path d="M286,526 L344,598 L314,596 L286,614 L258,596 L228,598 Z" />
+      </g>
+
+      <!-- Subtle Golden Rim-Lit Pine Sprigs Around Fairy Lights -->
+      <g fill="#42582c" fill-opacity="0.58">
+        <ellipse cx="286" cy="204" rx="22" ry="8" transform="rotate(-12 286 204)" />
+        <ellipse cx="292" cy="264" rx="26" ry="9" transform="rotate(10 292 264)" />
+        <ellipse cx="266" cy="324" rx="28" ry="10" transform="rotate(-14 266 324)" />
+        <ellipse cx="332" cy="376" rx="28" ry="10" transform="rotate(14 332 376)" />
+        <ellipse cx="272" cy="462" rx="34" ry="12" transform="rotate(-8 272 462)" />
+        <ellipse cx="352" cy="516" rx="32" ry="11" transform="rotate(12 352 516)" />
+        <ellipse cx="220" cy="554" rx="30" ry="11" transform="rotate(-10 220 554)" />
+      </g>
+
+      <!-- Crimson Velvet Ornaments (Baubles) -->
+      <g stroke="#290306" stroke-width="1">
+        <circle cx="268" cy="184" r="11" fill="url(#baubleVelvet)" />
+        <circle cx="316" cy="242" r="13" fill="url(#baubleVelvet)" />
+        <circle cx="236" cy="298" r="15" fill="url(#baubleVelvet)" />
+        <circle cx="332" cy="348" r="20" fill="url(#baubleVelvet)" />
+        <circle cx="204" cy="408" r="22" fill="url(#baubleVelvet)" />
+        <circle cx="294" cy="442" r="17" fill="url(#baubleVelvet)" />
+        <circle cx="394" cy="468" r="21" fill="url(#baubleVelvet)" />
+        <circle cx="218" cy="516" r="23" fill="url(#baubleVelvet)" />
+        <circle cx="364" cy="554" r="25" fill="url(#baubleVelvet)" />
+        <circle cx="148" cy="564" r="17" fill="url(#baubleVelvet)" />
+        <circle cx="288" cy="568" r="16" fill="url(#baubleVelvet)" />
+      </g>
+
+      <!-- Small Dark Crimson Satin Ribbons on Branches -->
+      <g fill="#5e0910" stroke="#240305" stroke-width="0.9">
+        <path d="M 284,142 L 266,134 L 270,150 Z M 284,142 L 302,134 L 298,150 Z" />
+        <path d="M 332,276 L 316,268 L 320,284 Z M 332,276 L 348,268 L 344,284 Z" />
+        <path d="M 244,368 L 226,360 L 230,378 Z M 244,368 L 262,360 L 258,378 Z" />
+        <path d="M 358,412 L 342,404 L 346,420 Z M 358,412 L 374,404 L 370,420 Z" />
+        <path d="M 186,482 L 168,474 L 172,492 Z M 186,482 L 204,474 L 200,492 Z" />
+      </g>
+
+      <!-- Warm Golden Fairy Lights (Crisp Glow Halos + Bright Pinpoints) -->
+      <g>
+        <!-- Glow Halos -->
+        <circle cx="286" cy="110" r="14" fill="url(#fairyGlow)" />
+        <circle cx="268" cy="146" r="12" fill="url(#fairyGlow)" />
+        <circle cx="308" cy="164" r="13" fill="url(#fairyGlow)" />
+        <circle cx="282" cy="204" r="15" fill="url(#fairyGlow)" />
+        <circle cx="248" cy="228" r="13" fill="url(#fairyGlow)" />
+        <circle cx="326" cy="224" r="14" fill="url(#fairyGlow)" />
+        <circle cx="292" cy="264" r="16" fill="url(#fairyGlow)" />
+        <circle cx="226" cy="282" r="12" fill="url(#fairyGlow)" />
+        <circle cx="352" cy="296" r="15" fill="url(#fairyGlow)" />
+        <circle cx="264" cy="322" r="16" fill="url(#fairyGlow)" />
+        <circle cx="310" cy="316" r="14" fill="url(#fairyGlow)" />
+        <circle cx="198" cy="348" r="13" fill="url(#fairyGlow)" />
+        <circle cx="282" cy="374" r="18" fill="url(#fairyGlow)" />
+        <circle cx="366" cy="376" r="15" fill="url(#fairyGlow)" />
+        <circle cx="242" cy="404" r="14" fill="url(#fairyGlow)" />
+        <circle cx="332" cy="414" r="16" fill="url(#fairyGlow)" />
+        <circle cx="176" cy="436" r="14" fill="url(#fairyGlow)" />
+        <circle cx="272" cy="462" r="18" fill="url(#fairyGlow)" />
+        <circle cx="354" cy="462" r="15" fill="url(#fairyGlow)" />
+        <circle cx="422" cy="488" r="14" fill="url(#fairyGlow)" />
+        <circle cx="204" cy="494" r="15" fill="url(#fairyGlow)" />
+        <circle cx="316" cy="508" r="17" fill="url(#fairyGlow)" />
+        <circle cx="144" cy="526" r="14" fill="url(#fairyGlow)" />
+        <circle cx="256" cy="540" r="16" fill="url(#fairyGlow)" />
+        <circle cx="394" cy="526" r="15" fill="url(#fairyGlow)" />
+        <circle cx="452" cy="566" r="14" fill="url(#fairyGlow)" />
+        <circle cx="182" cy="574" r="15" fill="url(#fairyGlow)" />
+        <circle cx="326" cy="576" r="16" fill="url(#fairyGlow)" />
+        <circle cx="114" cy="586" r="13" fill="url(#fairyGlow)" />
+
+        <!-- Bright Warm Cores -->
+        <g fill="#fffbe6">
+          <circle cx="286" cy="110" r="2.2" />
+          <circle cx="268" cy="146" r="1.9" />
+          <circle cx="308" cy="164" r="2.1" />
+          <circle cx="282" cy="204" r="2.3" />
+          <circle cx="248" cy="228" r="2.0" />
+          <circle cx="326" cy="224" r="2.1" />
+          <circle cx="292" cy="264" r="2.4" />
+          <circle cx="226" cy="282" r="1.9" />
+          <circle cx="352" cy="296" r="2.2" />
+          <circle cx="264" cy="322" r="2.4" />
+          <circle cx="310" cy="316" r="2.1" />
+          <circle cx="198" cy="348" r="2.0" />
+          <circle cx="282" cy="374" r="2.6" />
+          <circle cx="366" cy="376" r="2.2" />
+          <circle cx="242" cy="404" r="2.1" />
+          <circle cx="332" cy="414" r="2.4" />
+          <circle cx="176" cy="436" r="2.1" />
+          <circle cx="272" cy="462" r="2.6" />
+          <circle cx="354" cy="462" r="2.2" />
+          <circle cx="422" cy="488" r="2.1" />
+          <circle cx="204" cy="494" r="2.2" />
+          <circle cx="316" cy="508" r="2.5" />
+          <circle cx="144" cy="526" r="2.1" />
+          <circle cx="256" cy="540" r="2.4" />
+          <circle cx="394" cy="526" r="2.2" />
+          <circle cx="452" cy="566" r="2.1" />
+          <circle cx="182" cy="574" r="2.2" />
+          <circle cx="326" cy="576" r="2.3" />
+          <circle cx="114" cy="586" r="2.0" />
+        </g>
+      </g>
+
+      <!-- Dark Velvet Topper Bow -->
+      <g transform="translate(286, 62)">
+        <!-- Left ribbon tail -->
+        <path d="M -8,6 L -48,58 L -34,62 L -2,18 Z" fill="url(#velvetBow)" stroke="#0d0204" stroke-width="1.2" />
+        <!-- Right ribbon tail -->
+        <path d="M 8,6 L 44,58 L 30,62 L 2,18 Z" fill="url(#velvetBow)" stroke="#0d0204" stroke-width="1.2" />
+        <!-- Left bow loop -->
+        <path d="M -6,0 C -26,-26 -54,-18 -48,4 C -44,20 -20,16 -6,6 Z" fill="url(#velvetBow)" stroke="#4a1622" stroke-width="1.2" />
+        <!-- Right bow loop -->
+        <path d="M 6,0 C 26,-26 54,-18 48,4 C 44,20 20,16 6,6 Z" fill="url(#velvetBow)" stroke="#4a1622" stroke-width="1.2" />
+        <!-- Center knot -->
+        <rect x="-10" y="-8" width="20" height="18" rx="5" fill="#2a0a11" stroke="#4f1824" stroke-width="1.2" />
+      </g>
+    </g>
+  </svg>
+
+  <!-- ==================== LAYER 5: BOTTOM-LEFT RED CANDLES & POINSETTIAS (PROPORTIONAL) ==================== -->
+  <svg x="0%" y="74%" width="42%" height="26%" viewBox="0 0 420 260" preserveAspectRatio="xMinYMax meet">
+    <g transform="translate(8, 12)">
+      <!-- Warm Candlelight Glow Halos -->
+      <circle cx="72" cy="112" r="56" fill="url(#candleAura)" />
+      <circle cx="144" cy="74" r="68" fill="url(#candleAura)" />
+      <circle cx="142" cy="136" r="52" fill="url(#candleAura)" />
+      <circle cx="204" cy="126" r="56" fill="url(#candleAura)" />
+
+      <!-- Candle 2 (Tallest Back-Center) -->
+      <g transform="translate(116, 86)">
+        <rect x="0" y="6" width="56" height="132" rx="4" fill="url(#candleBodyRed)" stroke="#320306" stroke-width="1.4" />
+        <ellipse cx="28" cy="6" rx="28" ry="6" fill="#d94145" stroke="#6b0a0e" stroke-width="1" />
+        <line x1="28" y1="4" x2="28" y2="-4" stroke="#26160c" stroke-width="1.8" />
+        <path d="M 28,-24 C 35,-12 34,-2 28,0 C 22,-2 21,-12 28,-24 Z" fill="url(#flameGrad)" />
+        <ellipse cx="28" cy="-7" rx="2.8" ry="6" fill="#ffffff" />
+      </g>
+
+      <!-- Candle 1 (Left) -->
+      <g transform="translate(46, 124)">
+        <rect x="0" y="6" width="52" height="106" rx="4" fill="url(#candleBodyRed)" stroke="#320306" stroke-width="1.4" />
+        <ellipse cx="26" cy="6" rx="26" ry="5.5" fill="#d94145" stroke="#6b0a0e" stroke-width="1" />
+        <line x1="26" y1="4" x2="26" y2="-4" stroke="#26160c" stroke-width="1.8" />
+        <path d="M 26,-22 C 32,-11 31,-2 26,0 C 21,-2 20,-11 26,-22 Z" fill="url(#flameGrad)" />
+        <ellipse cx="26" cy="-6" rx="2.4" ry="5.5" fill="#ffffff" />
+      </g>
+
+      <!-- Candle 4 (Right) -->
+      <g transform="translate(178, 136)">
+        <rect x="0" y="6" width="52" height="98" rx="4" fill="url(#candleBodyRed)" stroke="#320306" stroke-width="1.4" />
+        <ellipse cx="26" cy="6" rx="26" ry="5.5" fill="#d94145" stroke="#6b0a0e" stroke-width="1" />
+        <line x1="26" y1="4" x2="26" y2="-4" stroke="#26160c" stroke-width="1.8" />
+        <path d="M 26,-22 C 32,-11 31,-2 26,0 C 21,-2 20,-11 26,-22 Z" fill="url(#flameGrad)" />
+        <ellipse cx="26" cy="-6" rx="2.4" ry="5.5" fill="#ffffff" />
+      </g>
+
+      <!-- Candle 3 (Front-Center) -->
+      <g transform="translate(116, 152)">
+        <rect x="0" y="6" width="52" height="86" rx="4" fill="url(#candleBodyRed)" stroke="#320306" stroke-width="1.4" />
+        <ellipse cx="26" cy="6" rx="26" ry="5.5" fill="#e0464a" stroke="#6b0a0e" stroke-width="1" />
+        <line x1="26" y1="4" x2="26" y2="-4" stroke="#26160c" stroke-width="1.8" />
+        <path d="M 26,-23 C 32,-11 31,-2 26,0 C 21,-2 20,-11 26,-23 Z" fill="url(#flameGrad)" />
+        <ellipse cx="26" cy="-6" rx="2.4" ry="5.5" fill="#ffffff" />
+      </g>
+
+      <!-- Dark Evergreen & Holly Foliage Bed -->
+      <g fill="#1a2c16" stroke="#0d170b" stroke-width="1.2">
+        <ellipse cx="38" cy="224" rx="44" ry="18" transform="rotate(-14 38 224)" />
+        <ellipse cx="112" cy="232" rx="52" ry="20" transform="rotate(8 112 232)" />
+        <ellipse cx="196" cy="230" rx="54" ry="20" transform="rotate(-10 196 230)" />
+        <ellipse cx="264" cy="238" rx="46" ry="18" transform="rotate(14 264 238)" />
+      </g>
+
+      <!-- Pinecone Accent -->
+      <g transform="translate(68, 206) rotate(-18)">
+        <ellipse cx="0" cy="0" rx="14" ry="18" fill="#3b2619" stroke="#1e120a" stroke-width="1.2" />
+        <path d="M -10,-6 L 10,-6 M -12,0 L 12,0 M -10,6 L 10,6 M -6,12 L 6,12" stroke="#6b4a33" stroke-width="1.4" />
+      </g>
+
+      <!-- Crimson Poinsettia Blossoms -->
+      <g transform="translate(96, 228)">
+        <ellipse cx="-24" cy="-8" rx="22" ry="9" transform="rotate(-24 -24 -8)" fill="#a8131a" stroke="#54060a" />
+        <ellipse cx="22" cy="-10" rx="22" ry="9" transform="rotate(20 22 -10)" fill="#be1b22" stroke="#54060a" />
+        <ellipse cx="0" cy="-20" rx="10" ry="20" fill="#c92228" stroke="#54060a" />
+        <ellipse cx="-16" cy="10" rx="20" ry="9" transform="rotate(18 -16 10)" fill="#8e0d14" stroke="#480408" />
+        <ellipse cx="18" cy="10" rx="20" ry="9" transform="rotate(-22 18 10)" fill="#9f1118" stroke="#480408" />
+        <circle cx="0" cy="-2" r="5" fill="#e6b84c" />
+      </g>
+
+      <g transform="translate(198, 224)">
+        <ellipse cx="-22" cy="-6" rx="20" ry="8.5" transform="rotate(-18 -22 -6)" fill="#b3161d" stroke="#54060a" />
+        <ellipse cx="20" cy="-8" rx="20" ry="8.5" transform="rotate(24 20 -8)" fill="#c92128" stroke="#54060a" />
+        <ellipse cx="0" cy="-18" rx="9" ry="18" fill="#d42a30" stroke="#54060a" />
+        <ellipse cx="-14" cy="10" rx="18" ry="8" transform="rotate(16 -14 10)" fill="#8b0d13" stroke="#480408" />
+        <ellipse cx="16" cy="10" rx="18" ry="8" transform="rotate(-20 16 10)" fill="#9e1218" stroke="#480408" />
+        <circle cx="0" cy="-2" r="4.5" fill="#e6b84c" />
+      </g>
+
+      <!-- Champagne-Gold Holiday Leaves on Right Edge of Candles -->
+      <g transform="translate(262, 232)" fill="#cbb68d" stroke="#7d6a46" stroke-width="1">
+        <ellipse cx="-14" cy="-8" rx="16" ry="7" transform="rotate(-28 -14 -8)" />
+        <ellipse cx="12" cy="-10" rx="16" ry="7" transform="rotate(22 12 -10)" />
+        <ellipse cx="0" cy="4" rx="15" ry="6.5" transform="rotate(6 0 4)" />
+      </g>
+
+      <!-- Red Holly Berries -->
+      <g fill="#d6282e" stroke="#4a0508" stroke-width="0.7">
+        <circle cx="44" cy="216" r="4" />
+        <circle cx="52" cy="221" r="4" />
+        <circle cx="46" cy="226" r="3.8" />
+        <circle cx="152" cy="226" r="4" />
+        <circle cx="160" cy="232" r="3.8" />
+      </g>
+    </g>
+  </svg>
+
+  <!-- ==================== LAYER 6: LIGHTWEIGHT VINTAGE VIGNETTE ==================== -->
+  <rect width="100%" height="100%" fill="url(#vintageVignette)" pointer-events="none" />
+</svg>

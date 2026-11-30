@@ -18,8 +18,14 @@ import {
   FileAudio,
   Loader2,
   ExternalLink,
+  RotateCcw,
+  Clock,
 } from "lucide-react";
-import { MusicSync, Track, PlaybackState } from "../services/musicSync";
+import { MusicSync, Track, PlaybackState, OstStatusSnapshot } from "../services/musicSync";
+import { getNextFadeDuration, normalizeTrackUrl } from "../services/ostUtils";
+import { AnimatePresence } from "motion/react";
+import { MotionModalBackdrop, MotionSheetPanel } from "./MotionPrimitives";
+import { MasterSoundBoardPanel } from "./MasterSoundBoardPanel";
 
 export interface MasterOstPanelProps {
   musicSync: MusicSync;
@@ -28,6 +34,12 @@ export interface MasterOstPanelProps {
 export function MasterOstPanel({ musicSync }: MasterOstPanelProps) {
   const [playbackState, setPlaybackState] = useState<PlaybackState | null>(musicSync.getCurrentState());
   const [tracks, setTracks] = useState<Track[]>(musicSync.getTracks());
+  const [audioStatus, setAudioStatus] = useState<OstStatusSnapshot>(musicSync.getAudioStatus());
+  const [activeAudioSubTab, setActiveAudioSubTab] = useState<"ost" | "soundboard">("ost");
+  const [sfxBadgeCounts, setSfxBadgeCounts] = useState<{ total: number; active: number }>(() => {
+    const snap = musicSync.soundBoard.getSnapshot();
+    return { total: snap.effects.length, active: snap.activeIds.length };
+  });
   const [searchTerm, setSearchTerm] = useState("");
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -47,9 +59,10 @@ export function MasterOstPanel({ musicSync }: MasterOstPanelProps) {
 
   // Progresso em tempo real da faixa ativa
   const [currentProgress, setCurrentProgress] = useState<number>(0);
+  const [scrubValue, setScrubValue] = useState<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Inscreve no estado e lista de faixas do MusicSync
+  // Inscreve no estado, status do motor de áudio e lista de faixas do MusicSync
   useEffect(() => {
     const unsubState = musicSync.onStateChange((state) => {
       setPlaybackState(state);
@@ -59,9 +72,22 @@ export function MasterOstPanel({ musicSync }: MasterOstPanelProps) {
       setTracks(updatedTracks);
     });
 
+    const unsubStatus = musicSync.onStatusChange((snapshot) => {
+      setAudioStatus(snapshot);
+    });
+
+    const unsubSoundBoard = musicSync.soundBoard.onSnapshotChange((snapshot) => {
+      setSfxBadgeCounts({
+        total: snapshot.effects.length,
+        active: snapshot.activeIds.length,
+      });
+    });
+
     return () => {
       unsubState();
       unsubTracks();
+      unsubStatus();
+      unsubSoundBoard();
     };
   }, [musicSync]);
 
@@ -76,7 +102,7 @@ export function MasterOstPanel({ musicSync }: MasterOstPanelProps) {
     const timer = setInterval(() => {
       const nextTime = musicSync.getCurrentAudioTime();
       setCurrentProgress((prev) => (Math.abs(prev - nextTime) >= 0.2 ? nextTime : prev));
-    }, 350);
+    }, 300);
 
     return () => clearInterval(timer);
   }, [playbackState?.is_playing, playbackState?.paused_position, playbackState?.track_url, musicSync]);
@@ -84,7 +110,8 @@ export function MasterOstPanel({ musicSync }: MasterOstPanelProps) {
   // Faixa atualmente em reprodução
   const activeTrack = useMemo(() => {
     if (!playbackState?.track_url) return null;
-    return tracks.find((t) => t.url === playbackState.track_url) || null;
+    const normalized = normalizeTrackUrl(playbackState.track_url);
+    return tracks.find((t) => normalizeTrackUrl(t.url) === normalized) || null;
   }, [tracks, playbackState?.track_url]);
 
   // Faixas filtradas pela busca
@@ -144,7 +171,7 @@ export function MasterOstPanel({ musicSync }: MasterOstPanelProps) {
       setEditingTrackId(null);
       setEditingName("");
     } catch (err: any) {
-      alert("Erro ao renomear: " + err.message);
+      setUploadError("Erro ao renomear: " + (err?.message || "falha desconhecida"));
     }
   };
 
@@ -154,7 +181,7 @@ export function MasterOstPanel({ musicSync }: MasterOstPanelProps) {
       await musicSync.removeTrack(track);
       setDeleteConfirmId(null);
     } catch (err: any) {
-      alert("Erro ao excluir faixa: " + err.message);
+      setUploadError("Erro ao excluir faixa: " + (err?.message || "falha desconhecida"));
     }
   };
 
@@ -167,18 +194,109 @@ export function MasterOstPanel({ musicSync }: MasterOstPanelProps) {
   };
 
   const isPlaying = Boolean(playbackState?.is_playing);
+  const fadeSeconds = audioStatus.fadeDurationSeconds;
+  const nextFadeSeconds = getNextFadeDuration(fadeSeconds);
+  const isFadingIn = audioStatus.fadeDirection === "in";
+  const isFadingOut = audioStatus.fadeDirection === "out";
+  const isEffectivelyPlaying = isPlaying && !isFadingOut;
   const currentVolume = playbackState?.volume ?? 1;
+  const timelineVolumePercent = Math.round(currentVolume * 100);
+  const effectiveVolumePercent = Math.round(
+    (audioStatus.effectiveVolume ?? currentVolume) * 100,
+  );
   const isLoop = Boolean(playbackState?.loop);
-  const audioDuration = musicSync.getAudioDuration();
+  const audioDuration = audioStatus.duration || musicSync.getAudioDuration();
+  const displayProgress = scrubValue !== null ? scrubValue : currentProgress;
+  const isBufferingOrLoading =
+    audioStatus.status === "loading" || audioStatus.status === "buffering";
+  const hasAudioError = audioStatus.status === "error" && Boolean(audioStatus.error);
+  const fadeButtonLabel =
+    fadeSeconds === 0
+      ? "Fade: Desligado (0s) — clique para 2s"
+      : nextFadeSeconds === 0
+      ? `Fade: ${fadeSeconds}s — clique para desligar`
+      : `Fade: ${fadeSeconds}s — clique para ${nextFadeSeconds}s`;
 
   return (
     <div className="max-w-5xl mx-auto flex flex-col gap-4 px-3 sm:px-4 pb-12 font-mono text-gray-200">
-      {/* DECK PRINCIPAL DE TRANSMISSÃO SONORA */}
+      {/* SUB-ABAS DA SEÇÃO DE ÁUDIO: TRILHAS (OST) / SOUND BOARDS */}
       <div
-        className={`p-4 sm:p-5 bg-[#0b0b10] border transition-all relative overflow-hidden shadow-[0_14px_35px_rgba(0,0,0,0.85)] ${
-          isPlaying ? "border-blood-red/60" : "border-[#252530]"
-        }`}
+        role="tablist"
+        aria-label="Seções de áudio da mesa"
+        className="grid grid-cols-2 bg-[#0b0b10] border border-[#252530] p-1 gap-1"
       >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeAudioSubTab === "ost"}
+          data-testid="audio-subtab-ost"
+          onClick={() => setActiveAudioSubTab("ost")}
+          className={`relative min-h-[42px] px-3 py-2 text-[11px] sm:text-xs font-bold uppercase tracking-widest flex items-center justify-center gap-2 border transition-colors duration-150 cursor-pointer touch-manipulation ${
+            activeAudioSubTab === "ost"
+              ? "bg-[#151520] border-blood-red/75 text-white"
+              : "bg-transparent border-transparent text-gray-400 hover:text-white hover:bg-[#111119]"
+          }`}
+        >
+          {activeAudioSubTab === "ost" && (
+            <span className="absolute top-0 left-0 right-0 h-[2px] bg-blood-red" />
+          )}
+          <Music className="w-3.5 h-3.5 text-blood-red shrink-0" />
+          <span className="truncate">Trilhas (OST)</span>
+          <span className="text-[10px] text-gray-400 tabular-nums">
+            ({tracks.length})
+          </span>
+          {isPlaying && (
+            <span
+              className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse shrink-0"
+              title="OST em reprodução"
+            />
+          )}
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeAudioSubTab === "soundboard"}
+          data-testid="audio-subtab-soundboard"
+          onClick={() => setActiveAudioSubTab("soundboard")}
+          className={`relative min-h-[42px] px-3 py-2 text-[11px] sm:text-xs font-bold uppercase tracking-widest flex items-center justify-center gap-2 border transition-colors duration-150 cursor-pointer touch-manipulation ${
+            activeAudioSubTab === "soundboard"
+              ? "bg-[#151520] border-blood-red/75 text-white"
+              : "bg-transparent border-transparent text-gray-400 hover:text-white hover:bg-[#111119]"
+          }`}
+        >
+          {activeAudioSubTab === "soundboard" && (
+            <span className="absolute top-0 left-0 right-0 h-[2px] bg-blood-red" />
+          )}
+          <Volume2 className="w-3.5 h-3.5 text-blood-red shrink-0" />
+          <span className="truncate">Sound Boards</span>
+          <span className="text-[10px] text-gray-400 tabular-nums">
+            ({sfxBadgeCounts.total})
+          </span>
+          {sfxBadgeCounts.active > 0 && (
+            <span
+              data-testid="audio-subtab-soundboard-active-dot"
+              className="inline-flex items-center justify-center min-w-[16px] h-4 px-1 bg-blood-red text-white text-[9px] font-bold tabular-nums shrink-0"
+            >
+              {sfxBadgeCounts.active}
+            </span>
+          )}
+        </button>
+      </div>
+
+      {activeAudioSubTab === "soundboard" ? (
+        <MasterSoundBoardPanel
+          soundBoard={musicSync.soundBoard}
+          isOstPlaying={isPlaying}
+        />
+      ) : (
+        <>
+          {/* DECK PRINCIPAL DE TRANSMISSÃO SONORA */}
+          <div
+            className={`p-4 sm:p-5 bg-[#0b0b10] border transition-all relative overflow-hidden shadow-[0_14px_35px_rgba(0,0,0,0.85)] ${
+              isPlaying ? "border-blood-red/60" : "border-[#252530]"
+            }`}
+          >
         <div
           className={`absolute top-0 left-0 right-0 h-[2px] transition-opacity duration-300 ${
             isPlaying
@@ -192,19 +310,39 @@ export function MasterOstPanel({ musicSync }: MasterOstPanelProps) {
           <div className="flex items-center gap-2.5">
             <span
               className={`inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest border ${
-                isPlaying
+                hasAudioError
+                  ? "bg-red-950/60 border-red-500/70 text-red-300"
+                  : isBufferingOrLoading
+                  ? "bg-amber-950/50 border-amber-500/60 text-amber-300"
+                  : isPlaying
                   ? "bg-blood-red/20 border-blood-red/60 text-red-300"
                   : "bg-[#14141c] border-[#2a2a36] text-gray-500"
               }`}
             >
               <span
                 className={`w-1.5 h-1.5 rounded-full ${
-                  isPlaying
+                  hasAudioError
+                    ? "bg-red-500"
+                    : isBufferingOrLoading
+                    ? "bg-amber-400 animate-pulse"
+                    : isPlaying
                     ? "bg-red-500 animate-ping"
                     : "bg-gray-600"
                 }`}
               />
-              {isPlaying ? "NO AR" : "STANDBY"}
+              {hasAudioError
+                ? "ERRO"
+                : audioStatus.status === "loading"
+                ? "CARREGANDO"
+                : audioStatus.status === "buffering"
+                ? "BUFFER"
+                : isFadingOut
+                ? "FADE OUT"
+                : isFadingIn && isPlaying
+                ? "NO AR • FADE"
+                : isPlaying
+                ? "NO AR"
+                : "STANDBY"}
             </span>
             <span className="text-[11px] uppercase font-bold tracking-widest text-gray-400">
               OST • Mesa
@@ -290,7 +428,7 @@ export function MasterOstPanel({ musicSync }: MasterOstPanelProps) {
               </h3>
               <div className="text-xs text-gray-400 flex items-center gap-2 mt-1 tabular-nums">
                 <span className={isPlaying ? "text-white font-bold" : "text-gray-400"}>
-                  {formatTime(currentProgress)}
+                  {formatTime(displayProgress)}
                 </span>
                 <span className="text-gray-600">/</span>
                 <span>{audioDuration > 0 ? formatTime(audioDuration) : "--:--"}</span>
@@ -307,7 +445,7 @@ export function MasterOstPanel({ musicSync }: MasterOstPanelProps) {
           <div className="flex items-center justify-between sm:justify-end gap-2 sm:gap-2.5 flex-wrap">
             <div className="flex items-center gap-2">
               {/* Play / Pause */}
-              {isPlaying ? (
+              {isEffectivelyPlaying ? (
                 <button
                   type="button"
                   onClick={() => musicSync.pause()}
@@ -328,7 +466,7 @@ export function MasterOstPanel({ musicSync }: MasterOstPanelProps) {
                       musicSync.playTrack(tracks[0]);
                     }
                   }}
-                  title="Tocar"
+                  title={isFadingOut ? "Retomar (reverter fade)" : "Tocar"}
                   className="w-11 h-11 flex items-center justify-center bg-[#181822] hover:bg-blood-red border border-[#323242] hover:border-blood-red text-white transition-all active:scale-95 disabled:opacity-40 cursor-pointer touch-manipulation"
                 >
                   <Play className="w-5 h-5 fill-current ml-0.5" />
@@ -359,6 +497,31 @@ export function MasterOstPanel({ musicSync }: MasterOstPanelProps) {
               >
                 <Repeat className="w-4 h-4" />
               </button>
+
+              {/* Fade In / Fade Out Toggle (Desligado -> 2s -> 5s -> 10s) */}
+              <button
+                type="button"
+                onClick={() => musicSync.cycleFadeDuration()}
+                title={fadeButtonLabel}
+                aria-label={fadeButtonLabel}
+                data-fade-duration={fadeSeconds}
+                className={`min-w-[44px] h-11 px-2 flex items-center justify-center gap-1 border transition-all active:scale-95 cursor-pointer touch-manipulation ${
+                  fadeSeconds > 0
+                    ? "bg-blood-red/25 border-blood-red text-red-200 shadow-[0_0_10px_rgba(143,23,28,0.35)]"
+                    : "bg-[#14141d] hover:bg-[#222230] border-[#2c2c3a] text-gray-500 hover:text-gray-300"
+                }`}
+              >
+                <Clock
+                  className={`w-4 h-4 shrink-0 ${
+                    fadeSeconds > 0 ? "text-red-400" : "text-gray-500 opacity-60"
+                  }`}
+                />
+                {fadeSeconds > 0 && (
+                  <span className="text-[11px] font-mono font-bold text-white leading-none tabular-nums">
+                    {fadeSeconds}
+                  </span>
+                )}
+              </button>
             </div>
 
             {/* Controle de Volume */}
@@ -384,32 +547,83 @@ export function MasterOstPanel({ musicSync }: MasterOstPanelProps) {
                 value={currentVolume}
                 onChange={(e) => musicSync.setVolume(parseFloat(e.target.value))}
                 className="w-full sm:w-24 accent-blood-red cursor-pointer"
-                title={`Volume: ${Math.round(currentVolume * 100)}%`}
+                title={`Volume da timeline: ${timelineVolumePercent}%`}
               />
-              <span className="text-[11px] w-8 text-right font-bold text-gray-300 tabular-nums">
-                {Math.round(currentVolume * 100)}%
+              <span
+                className="text-[11px] min-w-[2.2rem] text-right font-bold text-gray-300 tabular-nums whitespace-nowrap"
+                title={
+                  isFadingIn || isFadingOut
+                    ? `Volume atual: ${effectiveVolumePercent}% (alvo: ${timelineVolumePercent}%)`
+                    : `Volume: ${timelineVolumePercent}%`
+                }
+              >
+                {isFadingIn || isFadingOut
+                  ? `${effectiveVolumePercent}%/${timelineVolumePercent}%`
+                  : `${timelineVolumePercent}%`}
               </span>
             </div>
           </div>
         </div>
 
-        {/* Barra de Progresso Visual */}
+        {/* Barra de Progresso Interativa (Seek sincronizado) */}
         <div className="mt-4">
-          <div className="w-full bg-[#060609] h-1.5 overflow-hidden border border-[#1d1d26]">
-            <div
-              className="bg-blood-red h-full transition-all duration-200 shadow-[0_0_10px_#8f171c]"
-              style={{
-                width:
-                  audioDuration > 0
-                    ? `${Math.min(100, (currentProgress / audioDuration) * 100)}%`
-                    : isPlaying
-                      ? "100%"
-                      : "0%",
+          {audioDuration > 0 ? (
+            <input
+              type="range"
+              min="0"
+              max={audioDuration}
+              step="0.5"
+              value={Math.min(audioDuration, displayProgress)}
+              onChange={(e) => setScrubValue(parseFloat(e.target.value))}
+              onMouseUp={(e) => {
+                const target = parseFloat((e.target as HTMLInputElement).value);
+                setScrubValue(null);
+                musicSync.seekTo(target).catch(() => {});
               }}
+              onTouchEnd={(e) => {
+                const target = parseFloat((e.target as HTMLInputElement).value);
+                setScrubValue(null);
+                musicSync.seekTo(target).catch(() => {});
+              }}
+              onKeyUp={(e) => {
+                if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+                  const target = parseFloat((e.target as HTMLInputElement).value);
+                  setScrubValue(null);
+                  musicSync.seekTo(target).catch(() => {});
+                }
+              }}
+              aria-label="Posição da trilha sonora"
+              className="w-full h-2 accent-blood-red cursor-pointer touch-manipulation"
             />
-          </div>
+          ) : (
+            <div className="w-full bg-[#060609] h-1.5 overflow-hidden border border-[#1d1d26]">
+              <div
+                className={`h-full transition-all duration-200 ${
+                  isBufferingOrLoading
+                    ? "bg-amber-500/80 animate-pulse w-1/3"
+                    : isPlaying
+                    ? "bg-blood-red shadow-[0_0_10px_#8f171c] w-full"
+                    : "bg-blood-red w-0"
+                }`}
+              />
+            </div>
+          )}
         </div>
       </div>
+
+      {hasAudioError && (
+        <div className="p-3 bg-red-950/60 border border-blood-red text-red-200 text-xs flex items-center justify-between gap-3">
+          <span>{audioStatus.error}</span>
+          <button
+            type="button"
+            onClick={() => musicSync.retryAudio()}
+            className="min-h-[36px] px-3 py-1 bg-blood-red/30 hover:bg-blood-red/50 border border-blood-red text-white text-[10px] uppercase tracking-wider font-bold flex items-center gap-1.5 shrink-0 cursor-pointer touch-manipulation"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Tentar novamente</span>
+          </button>
+        </div>
+      )}
 
       {uploadError && (
         <div className="p-3 bg-red-950/60 border border-blood-red text-red-200 text-xs flex items-center justify-between">
@@ -424,21 +638,25 @@ export function MasterOstPanel({ musicSync }: MasterOstPanelProps) {
       )}
 
       {/* MODAL FLUTUANTE: ADICIONAR POR LINK DIRETO */}
-      {showAddLink && (
-        <div
-          className="fixed inset-0 z-[350] modal-backdrop-blur flex items-end sm:items-center justify-center p-0 sm:p-4"
-          onClick={() => setShowAddLink(false)}
-        >
-          <form
-            onSubmit={handleAddLinkSubmit}
-            onClick={(e) => e.stopPropagation()}
-            style={{ paddingBottom: "max(1.25rem, env(safe-area-inset-bottom, 1.25rem))" }}
-            className="w-full sm:max-w-md p-5 bg-[#101016]/95 border-t sm:border border-[#2b2b38] flex flex-col gap-4 shadow-[0_24px_60px_rgba(0,0,0,0.85)] animate-sheet-up relative"
+      <AnimatePresence>
+        {showAddLink && (
+          <MotionModalBackdrop
+            className="fixed inset-0 z-[350] flex items-end sm:items-center justify-center p-0 sm:p-4"
+            onClick={() => setShowAddLink(false)}
           >
-            <div className="h-[2px] w-full bg-blood-red absolute top-0 left-0" />
-            <div className="sm:hidden flex justify-center -mt-1 pb-1">
-              <div className="w-10 h-1 bg-[#323442]" />
-            </div>
+            <MotionSheetPanel
+              onClick={(e) => e.stopPropagation()}
+              className="w-full sm:max-w-md bg-[#101016]/95 border-t sm:border border-[#2b2b38] shadow-[0_24px_60px_rgba(0,0,0,0.85)] relative"
+            >
+              <form
+                onSubmit={handleAddLinkSubmit}
+                style={{ paddingBottom: "max(1.25rem, env(safe-area-inset-bottom, 1.25rem))" }}
+                className="p-5 flex flex-col gap-4 relative"
+              >
+                <div className="h-[2px] w-full bg-blood-red absolute top-0 left-0" />
+                <div className="sm:hidden flex justify-center -mt-1 pb-1">
+                  <div className="w-10 h-1 bg-[#323442]" />
+                </div>
 
             <div className="flex items-center justify-between text-xs text-white font-bold uppercase tracking-wider">
               <span className="flex items-center gap-2">
@@ -489,9 +707,11 @@ export function MasterOstPanel({ musicSync }: MasterOstPanelProps) {
                 {isAddingLink ? "Salvando..." : "Salvar"}
               </button>
             </div>
-          </form>
-        </div>
-      )}
+              </form>
+            </MotionSheetPanel>
+          </MotionModalBackdrop>
+        )}
+      </AnimatePresence>
 
       {/* SEÇÃO: BIBLIOTECA DE FAIXAS */}
       <div className="flex flex-col gap-3">
@@ -528,14 +748,15 @@ export function MasterOstPanel({ musicSync }: MasterOstPanelProps) {
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
             {filteredTracks.map((track) => {
-              const isThisTrackActive = playbackState?.track_url === track.url;
-              const isThisTrackPlaying = isThisTrackActive && isPlaying;
+              const isThisTrackActive =
+                normalizeTrackUrl(playbackState?.track_url) === normalizeTrackUrl(track.url);
+              const isThisTrackPlaying = isThisTrackActive && isEffectivelyPlaying;
               const isEditing = editingTrackId === track.id;
-              const isDeleting = deleteConfirmId === track.id;
 
               return (
                 <div
                   key={track.id}
+                  onMouseEnter={() => musicSync.preloadTrack(track.url)}
                   className={`flex items-center justify-between p-2.5 transition-all border ${
                     isThisTrackActive
                       ? "bg-[#150f16] border-blood-red/80 shadow-[inset_3px_0_0_#8f171c]"
@@ -656,65 +877,69 @@ export function MasterOstPanel({ musicSync }: MasterOstPanelProps) {
       </div>
 
       {/* MODAL FLUTUANTE DE CONFIRMAÇÃO PARA EXCLUIR OST (SIM / NÃO) */}
-      {deleteConfirmId !== null &&
-        (() => {
-          const trackToDelete = tracks.find((t) => t.id === deleteConfirmId);
-          if (!trackToDelete) return null;
-          return (
-            <div
-              className="fixed inset-0 z-[350] modal-backdrop-blur flex items-end sm:items-center justify-center p-0 sm:p-4"
-              onClick={() => setDeleteConfirmId(null)}
-            >
-              <div
-                className="w-full sm:max-w-sm bg-[#101016]/95 border-t sm:border border-[#2b2b38] rounded-none p-5 sm:p-6 shadow-[0_24px_60px_rgba(0,0,0,0.85)] relative overflow-hidden animate-sheet-up"
-                style={{
-                  paddingBottom: "max(1.25rem, env(safe-area-inset-bottom, 1.25rem))",
-                }}
-                onClick={(e) => e.stopPropagation()}
+      <AnimatePresence>
+        {deleteConfirmId !== null &&
+          (() => {
+            const trackToDelete = tracks.find((t) => t.id === deleteConfirmId);
+            if (!trackToDelete) return null;
+            return (
+              <MotionModalBackdrop
+                className="fixed inset-0 z-[350] flex items-end sm:items-center justify-center p-0 sm:p-4"
+                onClick={() => setDeleteConfirmId(null)}
               >
-                <div className="h-[2px] w-full bg-blood-red absolute top-0 left-0" />
-                <div className="sm:hidden flex justify-center -mt-1 pb-2.5">
-                  <div className="w-10 h-1 bg-[#323442]" />
-                </div>
-
-                <div className="flex items-center gap-3 mb-3">
-                  <div className="w-10 h-10 bg-red-950/40 border border-blood-red/50 flex items-center justify-center text-red-400 shrink-0">
-                    <Trash2 className="w-4 h-4" />
+                <MotionSheetPanel
+                  className="w-full sm:max-w-sm bg-[#101016]/95 border-t sm:border border-[#2b2b38] rounded-none p-5 sm:p-6 shadow-[0_24px_60px_rgba(0,0,0,0.85)] relative overflow-hidden"
+                  style={{
+                    paddingBottom: "max(1.25rem, env(safe-area-inset-bottom, 1.25rem))",
+                  }}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="h-[2px] w-full bg-blood-red absolute top-0 left-0" />
+                  <div className="sm:hidden flex justify-center -mt-1 pb-2.5">
+                    <div className="w-10 h-1 bg-[#323442]" />
                   </div>
-                  <div className="min-w-0">
-                    <h3 className="text-sm font-bold text-white uppercase tracking-wider">
-                      Apagar Trilha?
-                    </h3>
-                    <p className="text-xs text-gray-400 truncate mt-0.5">
-                      {trackToDelete.name}
-                    </p>
+
+                  <div className="flex items-center gap-3 mb-3">
+                    <div className="w-10 h-10 bg-red-950/40 border border-blood-red/50 flex items-center justify-center text-red-400 shrink-0">
+                      <Trash2 className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-bold text-white uppercase tracking-wider">
+                        Apagar Trilha?
+                      </h3>
+                      <p className="text-xs text-gray-400 truncate mt-0.5">
+                        {trackToDelete.name}
+                      </p>
+                    </div>
                   </div>
-                </div>
 
-                <p className="text-xs text-[#9a9aa6] leading-relaxed mb-5 border-b border-[#1e1e28] pb-3.5 font-sans">
-                  Deseja realmente apagar esta trilha da biblioteca da mesa?
-                </p>
+                  <p className="text-xs text-[#9a9aa6] leading-relaxed mb-5 border-b border-[#1e1e28] pb-3.5 font-sans">
+                    Deseja realmente apagar esta trilha da biblioteca da mesa?
+                  </p>
 
-                <div className="flex gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setDeleteConfirmId(null)}
-                    className="flex-1 min-h-[44px] bg-[#16161f] hover:bg-[#222230] active:scale-95 border border-[#2c2c38] text-gray-300 hover:text-white font-mono text-xs font-bold uppercase tracking-wider py-2.5 px-4 transition-all cursor-pointer touch-manipulation"
-                  >
-                    Não
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteTrack(trackToDelete)}
-                    className="flex-1 min-h-[44px] bg-blood-red hover:bg-red-700 active:scale-95 border border-blood-red text-white font-mono text-xs font-bold uppercase tracking-wider py-2.5 px-4 transition-all shadow-[0_0_15px_rgba(143,23,28,0.4)] cursor-pointer touch-manipulation"
-                  >
-                    Sim
-                  </button>
-                </div>
-              </div>
-            </div>
-          );
-        })()}
+                  <div className="flex gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setDeleteConfirmId(null)}
+                      className="flex-1 min-h-[44px] bg-[#16161f] hover:bg-[#222230] active:scale-95 border border-[#2c2c38] text-gray-300 hover:text-white font-mono text-xs font-bold uppercase tracking-wider py-2.5 px-4 transition-all cursor-pointer touch-manipulation"
+                    >
+                      Não
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteTrack(trackToDelete)}
+                      className="flex-1 min-h-[44px] bg-blood-red hover:bg-red-700 active:scale-95 border border-blood-red text-white font-mono text-xs font-bold uppercase tracking-wider py-2.5 px-4 transition-all shadow-[0_0_15px_rgba(143,23,28,0.4)] cursor-pointer touch-manipulation"
+                    >
+                      Sim
+                    </button>
+                  </div>
+                </MotionSheetPanel>
+              </MotionModalBackdrop>
+            );
+          })()}
+      </AnimatePresence>
+        </>
+      )}
     </div>
   );
 }

@@ -13,9 +13,15 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   FolderOpen,
+  LogOut,
+  Settings,
 } from "lucide-react";
 import { GameMode } from "../types";
-import demologiaLogoUrl from "../assets/demologia_logo.png";
+import { DEMOLOGIA_LOGO_URL } from "../constants/branding";
+import type { TabletopCustomizationConfig } from "../types/tabletopCustomization";
+import { resolveEffectiveBranding } from "../utils/tabletopCustomization";
+import { motion } from "motion/react";
+import { SNAPPY_SPRING } from "./MotionPrimitives";
 
 export interface NavigationSidebarProps {
   currentPage: string;
@@ -29,7 +35,9 @@ export interface NavigationSidebarProps {
   gameMode?: GameMode;
   onOpenModeModal?: () => void;
   isOnline?: boolean;
-  handoutsBadgeCount?: number;
+  unreadHandoutsCount?: number;
+  onLogoutMaster?: () => void;
+  customization?: TabletopCustomizationConfig;
 }
 
 export const NavigationSidebar = React.memo(function NavigationSidebar({
@@ -41,12 +49,23 @@ export const NavigationSidebar = React.memo(function NavigationSidebar({
   setShowPasswordModal,
   setActiveFichaId,
   setShowUpdateLog,
-  gameMode = "rl",
+  gameMode = "demologia",
   onOpenModeModal,
   isOnline = false,
-  handoutsBadgeCount = 0,
+  unreadHandoutsCount = 0,
+  onLogoutMaster,
+  customization,
 }: NavigationSidebarProps) {
   const isRlMode = gameMode === "rl";
+  const effectiveBranding = customization
+    ? resolveEffectiveBranding(customization)
+    : {
+        primaryLogo: DEMOLOGIA_LOGO_URL,
+        secondaryLogo: DEMOLOGIA_LOGO_URL,
+        headerTitle: "Carnamal",
+        seasonSubtitle: "",
+        campaignIcon: "",
+      };
   const [collapsed, setCollapsed] = useState(false);
   const touchStartXRef = useRef<number | null>(null);
 
@@ -124,19 +143,19 @@ export const NavigationSidebar = React.memo(function NavigationSidebar({
       onClick: () => setCurrentPage("oraculo"),
     },
     {
-      id: "handouts",
-      label: "Handouts",
-      icon: FolderOpen,
-      isActive: currentPage === "handouts",
-      badgeCount: handoutsBadgeCount > 0 ? handoutsBadgeCount : undefined,
-      onClick: () => setCurrentPage("handouts"),
-    },
-    {
       id: "chat",
       label: "Chat",
       icon: MessageSquare,
       isActive: currentPage === "chat",
       onClick: () => setCurrentPage("chat"),
+    },
+    {
+      id: "handouts",
+      label: "Handouts",
+      icon: FolderOpen,
+      isActive: currentPage === "handouts",
+      badgeCount: !isMestreAuth && unreadHandoutsCount > 0 ? unreadHandoutsCount : undefined,
+      onClick: () => setCurrentPage("handouts"),
     },
     {
       id: "conexao",
@@ -145,6 +164,13 @@ export const NavigationSidebar = React.memo(function NavigationSidebar({
       isActive: currentPage === "conexao",
       statusDot: isOnline ? "online" : "offline",
       onClick: () => setCurrentPage("conexao"),
+    },
+    {
+      id: "configuracoes",
+      label: "Configurações",
+      icon: Settings,
+      isActive: currentPage === "configuracoes",
+      onClick: () => setCurrentPage("configuracoes"),
     },
     {
       id: "mestre",
@@ -175,11 +201,11 @@ export const NavigationSidebar = React.memo(function NavigationSidebar({
       aria-label="Menu de Navegação Principal"
       className={`${
         collapsed ? "lg:w-[68px]" : "lg:w-56 xl:w-60"
-      } lg:shrink-0 lg:sticky lg:top-0 lg:h-[100dvh] lg:z-30 transition-[width] duration-250 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-[width]`}
+      } lg:shrink-0 lg:sticky lg:top-0 lg:h-[100dvh] lg:z-30 transition-[width] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)]`}
     >
-      {/* Backdrop mobile com fade escuro de opacidade reduzida e desfoque */}
+      {/* Backdrop mobile leve sem backdrop-blur para manter 60fps */}
       <div
-        className={`fixed inset-0 z-50 bg-[#06060a]/55 backdrop-blur-md transition-opacity duration-250 ease-[cubic-bezier(0.16,1,0.3,1)] lg:hidden ${
+        className={`fixed inset-0 z-50 bg-[#06060a]/82 transition-opacity duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] lg:hidden ${
           menuOpen ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
         }`}
         onClick={() => setMenuOpen(false)}
@@ -190,7 +216,7 @@ export const NavigationSidebar = React.memo(function NavigationSidebar({
       <div
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
-        className={`fixed top-0 left-0 bottom-0 z-50 w-64 max-w-[82vw] lg:static lg:w-full lg:max-w-none lg:h-[100dvh] bg-[#0a0a0e]/95 backdrop-blur-md border-r border-[#1c1c24] flex flex-col justify-between p-3 shadow-2xl lg:shadow-none transition-transform duration-250 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform select-none ${
+        className={`app-sidebar-panel fixed top-0 left-0 bottom-0 z-50 w-64 max-w-[82vw] lg:static lg:w-full lg:max-w-none lg:h-[100dvh] bg-[#0a0a0e]/95 border-r border-[#1c1c24] flex flex-col justify-between p-3 shadow-2xl lg:shadow-none transition-transform duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] select-none ${
           menuOpen
             ? "translate-x-0 pointer-events-auto"
             : "-translate-x-full pointer-events-none lg:translate-x-0 lg:pointer-events-auto"
@@ -211,6 +237,7 @@ export const NavigationSidebar = React.memo(function NavigationSidebar({
           >
             <button
               type="button"
+              data-testid="sidebar-brand-button"
               onClick={() =>
                 handleNavClick(() => {
                   setActiveFichaId("main");
@@ -218,19 +245,50 @@ export const NavigationSidebar = React.memo(function NavigationSidebar({
                   scrollToSection();
                 })
               }
-              className={`flex items-center gap-2.5 min-w-0 cursor-pointer group active:scale-[0.98] transition-transform duration-150 ${
+              className={`flex items-center gap-2.5 min-w-0 text-left cursor-pointer group active:scale-[0.98] transition-transform duration-150 ${
                 collapsed ? "lg:hidden" : ""
               }`}
               title="Ir para a Ficha"
             >
               <img
-                src={demologiaLogoUrl}
-                alt="Demologia"
-                className="w-6 h-6 object-cover rounded-none border border-[#2a2a34] group-hover:border-[var(--op-red)] transition-colors duration-200 shrink-0"
+                src={effectiveBranding.primaryLogo}
+                alt={effectiveBranding.headerTitle}
+                onError={(e) => {
+                  if (e.currentTarget.src !== DEMOLOGIA_LOGO_URL) {
+                    e.currentTarget.src = DEMOLOGIA_LOGO_URL;
+                  }
+                }}
+                decoding="async"
+                className="sidebar-brand-logo w-7 h-7 object-contain bg-[#110b0c] rounded-none border border-[#2a2a34] group-hover:border-[var(--op-red)] transition-colors duration-150 shrink-0"
               />
-              <span className="font-mono text-xs font-bold tracking-[0.18em] text-[#eeeeee] uppercase truncate">
-                Demologya
-              </span>
+              <div className="min-w-0 flex flex-col">
+                <span className="flex items-center gap-1.5 min-w-0">
+                  {effectiveBranding.campaignIcon && (
+                    <img
+                      src={effectiveBranding.campaignIcon}
+                      alt="Ícone da campanha"
+                      onError={(e) => {
+                        e.currentTarget.style.display = "none";
+                      }}
+                      className="w-3.5 h-3.5 object-cover shrink-0"
+                    />
+                  )}
+                  <span
+                    data-testid="sidebar-brand-title"
+                    className="font-mono text-xs font-bold tracking-[0.18em] text-[#eeeeee] uppercase truncate"
+                  >
+                    {effectiveBranding.headerTitle}
+                  </span>
+                </span>
+                {effectiveBranding.seasonSubtitle && (
+                  <span
+                    data-testid="sidebar-brand-subtitle"
+                    className="font-mono text-[9px] tracking-[0.12em] text-[#9b9caa] uppercase truncate mt-0.5"
+                  >
+                    {effectiveBranding.seasonSubtitle}
+                  </span>
+                )}
+              </div>
             </button>
 
             <div className="flex items-center gap-1.5 shrink-0">
@@ -242,11 +300,11 @@ export const NavigationSidebar = React.memo(function NavigationSidebar({
                       onOpenModeModal();
                       setMenuOpen(false);
                     }}
-                    className="min-h-[30px] text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-none border transition-all duration-150 active:scale-95 cursor-pointer flex items-center gap-1 bg-[var(--op-red)]/20 hover:bg-[var(--op-red)]/35 text-[#ff8085] border-[var(--op-red)]/45"
-                    title="Modo de jogo (Real L ativo)"
+                    className="min-h-[30px] text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-none border transition-all duration-150 active:scale-95 cursor-pointer flex items-center gap-1 bg-[var(--op-red)]/15 hover:bg-[var(--op-red)]/30 text-[var(--op-red-bright)] border-[var(--op-red)]/35"
+                    title="Alternar modo de jogo"
                   >
-                    <EyeOff size={11} />
-                    <span>RL</span>
+                    {isRlMode ? <EyeOff size={11} /> : <Flame size={11} />}
+                    <span>{isRlMode ? "RL" : "Demo"}</span>
                   </button>
                 ) : null)}
 
@@ -286,6 +344,7 @@ export const NavigationSidebar = React.memo(function NavigationSidebar({
                 <div key={item.id}>
                   <button
                     type="button"
+                    data-testid={`nav-${item.id}`}
                     onClick={() => handleNavClick(item.onClick)}
                     aria-current={active ? "page" : undefined}
                     title={collapsed ? item.label : undefined}
@@ -293,18 +352,20 @@ export const NavigationSidebar = React.memo(function NavigationSidebar({
                       collapsed ? "lg:justify-center lg:px-0" : "justify-between px-3"
                     } py-2.5 min-h-[44px] rounded-none text-xs font-mono tracking-wider uppercase transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-[0.98] cursor-pointer select-none touch-manipulation ${
                       active
-                        ? "bg-[rgba(181,42,48,0.16)] text-white font-bold"
+                        ? "bg-[var(--op-sidebar-active)] text-white font-bold"
                         : "text-[#8e90a0] hover:text-white hover:bg-white/[0.03]"
                     }`}
                   >
-                    {/* Barra vertical dinâmica de item ativo */}
-                    <span
-                      className={`absolute left-0 top-1.5 bottom-1.5 w-[3px] origin-center transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-                        active
-                          ? "bg-[var(--op-red-bright)] shadow-[0_0_8px_#b81d24] opacity-100 scale-y-100"
-                          : "opacity-0 scale-y-0 group-hover:opacity-40 group-hover:scale-y-50 bg-white/40"
-                      }`}
-                    />
+                    {/* Barra vertical dinâmica de item ativo com spring layoutId */}
+                    {active ? (
+                      <motion.span
+                        layoutId="sidebar-active-indicator"
+                        transition={SNAPPY_SPRING}
+                        className="absolute left-0 top-1.5 bottom-1.5 w-[3px] bg-[var(--op-red-bright)] shadow-[0_0_8px_var(--op-red-bright)]"
+                      />
+                    ) : (
+                      <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] opacity-0 scale-y-50 group-hover:opacity-40 group-hover:scale-y-75 bg-white/40 transition-all duration-150" />
+                    )}
 
                     <div
                       className={`flex items-center gap-3 min-w-0 transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
@@ -332,8 +393,8 @@ export const NavigationSidebar = React.memo(function NavigationSidebar({
                             `}
                           />
                         )}
-                        {(item as any).badgeCount && collapsed && (
-                          <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-[#ef4444] shadow-[0_0_6px_#ef4444]" />
+                        {!item.statusDot && item.badgeCount !== undefined && collapsed && (
+                          <span className="hidden lg:block absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-[var(--op-red-bright)] border border-[#0a0a0e]" />
                         )}
                       </div>
                       <span
@@ -345,9 +406,13 @@ export const NavigationSidebar = React.memo(function NavigationSidebar({
                       </span>
                     </div>
 
-                    {(item as any).badgeCount && !collapsed && (
-                      <span className="px-1.5 py-0.5 text-[10px] font-mono font-bold bg-[#8f171c] text-white border border-[#ff8085]/50 leading-none">
-                        {(item as any).badgeCount}
+                    {item.badgeCount !== undefined && (
+                      <span
+                        className={`px-1.5 py-0.5 text-[10px] font-bold font-mono tabular-nums bg-[var(--op-red)] text-white rounded-none shrink-0 ${
+                          collapsed ? "lg:hidden" : ""
+                        }`}
+                      >
+                        {item.badgeCount}
                       </span>
                     )}
                   </button>
@@ -358,36 +423,54 @@ export const NavigationSidebar = React.memo(function NavigationSidebar({
           </nav>
         </div>
 
-        {/* RODAPÉ MINIMALISTA: Tela Cheia & Logs */}
-        <div
-          className={`pt-2.5 border-t border-[#181820] shrink-0 flex ${
-            collapsed ? "lg:flex-col" : "flex-row"
-          } gap-1.5`}
-        >
-          <button
-            type="button"
-            onClick={toggleFullscreen}
-            className="flex-1 flex items-center justify-center gap-1.5 min-h-[40px] px-2 rounded-none bg-[#101015] hover:bg-[#17171f] active:scale-95 text-[#828392] hover:text-white border border-[#1e1e26] transition-all cursor-pointer text-[11px] font-mono uppercase touch-manipulation"
-            title="Tela cheia"
-            aria-label="Alternar Tela Cheia"
-          >
-            <Maximize size={14} className="shrink-0" />
-            <span className={collapsed ? "lg:hidden" : ""}>Tela</span>
-          </button>
+        {/* RODAPÉ MINIMALISTA: Tela Cheia, Logs & Sair Mestre */}
+        <div className="pt-2.5 border-t border-[#181820] shrink-0 flex flex-col gap-1.5">
 
-          <button
-            type="button"
-            onClick={() => {
-              setShowUpdateLog(true);
-              setMenuOpen(false);
-            }}
-            className="flex-1 flex items-center justify-center gap-1.5 min-h-[40px] px-2 rounded-none bg-[#101015] hover:bg-[#17171f] active:scale-95 text-[#828392] hover:text-white border border-[#1e1e26] transition-all cursor-pointer text-[11px] font-mono uppercase touch-manipulation"
-            title="Histórico de Atualizações"
-            aria-label="Histórico de Atualizações"
+          <div
+            className={`flex ${collapsed ? "lg:flex-col" : "flex-row"} gap-1.5`}
           >
-            <FileText size={14} className="shrink-0" />
-            <span className={collapsed ? "lg:hidden" : ""}>Logs</span>
-          </button>
+            <button
+              type="button"
+              onClick={toggleFullscreen}
+              className="flex-1 flex items-center justify-center gap-1.5 min-h-[44px] px-2 rounded-none bg-[#101015] hover:bg-[#17171f] active:scale-95 text-[#828392] hover:text-white border border-[#1e1e26] transition-all cursor-pointer text-[11px] font-mono uppercase touch-manipulation whitespace-nowrap"
+              title="Tela cheia"
+              aria-label="Alternar Tela Cheia"
+            >
+              <Maximize size={14} className="shrink-0" />
+              <span className={collapsed ? "lg:hidden" : ""}>Tela</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setShowUpdateLog(true);
+                setMenuOpen(false);
+              }}
+              className="flex-1 flex items-center justify-center gap-1.5 min-h-[44px] px-2 rounded-none bg-[#101015] hover:bg-[#17171f] active:scale-95 text-[#828392] hover:text-white border border-[#1e1e26] transition-all cursor-pointer text-[11px] font-mono uppercase touch-manipulation whitespace-nowrap"
+              title="Histórico de Atualizações"
+              aria-label="Histórico de Atualizações"
+            >
+              <FileText size={14} className="shrink-0" />
+              <span className={collapsed ? "lg:hidden" : ""}>Logs</span>
+            </button>
+          </div>
+
+          {isMestreAuth && onLogoutMaster && (
+            <button
+              type="button"
+              data-testid="sidebar-master-logout"
+              onClick={() => {
+                onLogoutMaster();
+                setMenuOpen(false);
+              }}
+              className={`w-full flex items-center justify-center gap-1.5 min-h-[44px] px-2 rounded-none bg-[#121218] hover:bg-[#220a0e] active:scale-95 text-[#9ca3af] hover:text-[#ff8085] border border-[#22222c] hover:border-[#8f171c]/60 transition-all cursor-pointer text-[11px] font-mono uppercase tracking-wider touch-manipulation whitespace-nowrap`}
+              title="Sair do Modo Mestre"
+              aria-label="Sair do Modo Mestre"
+            >
+              <LogOut size={14} className="shrink-0" />
+              <span className={collapsed ? "lg:hidden" : ""}>Sair do Mestre</span>
+            </button>
+          )}
         </div>
       </div>
     </aside>

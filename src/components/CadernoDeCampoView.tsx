@@ -2825,7 +2825,10 @@ export const CadernoDeCampoView: React.FC<CadernoDeCampoViewProps> = ({
 
       {/* TOAST FEEDBACK */}
       {toastMessage && (
-        <div className="fixed bottom-5 right-5 z-[350] bg-[#12121a] border border-[#d30000] px-4 py-2.5 shadow-[0_10px_30px_rgba(0,0,0,0.85)] flex items-center gap-2 text-xs font-mono text-white">
+        <div
+          style={{ top: "max(0.85rem, env(safe-area-inset-top, 0.85rem))" }}
+          className="fixed right-3 sm:right-5 z-[350] bg-[#12121a] border border-[#d30000] px-4 py-2.5 shadow-[0_10px_30px_rgba(0,0,0,0.85)] flex items-center gap-2 text-xs font-mono text-white"
+        >
           <CheckCircle2 size={15} className="text-[#ff4d4d] shrink-0" />
           <span>{toastMessage}</span>
         </div>

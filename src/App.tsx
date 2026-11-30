@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from "react";
+import React, { useState, useEffect, useRef, useMemo, useCallback, Suspense } from "react";
 import {
   Menu,
   X,
@@ -19,29 +19,285 @@ import {
   Users,
   User,
   Radio,
+  RefreshCw,
+  ArrowLeft,
 } from "lucide-react";
 import { supabase, supabaseUrl, supabaseAnonKey } from "./lib/supabase";
-import { MusicSync, PlaybackState } from "./services/musicSync";
+import { MusicSync, PlaybackState, Track } from "./services/musicSync";
+import { useHandoutsSync } from "./services/useHandoutsSync";
 import { PasswordAuthModal } from "./components/PasswordAuthModal";
-import { MasterHeaderBar } from "./components/MasterHeaderBar";
-import { MasterOstPanel } from "./components/MasterOstPanel";
-import { MasterPlayersView } from "./components/MasterPlayersView";
-import { MasterExtrasView } from "./components/MasterExtrasView";
-import { MasterGameModeModal } from "./components/MasterGameModeModal";
 import { ModeTransitionEffect } from "./components/ModeTransitionEffect";
-import { CadernoDeCampoView } from "./components/CadernoDeCampoView";
+import { StatMathInput } from "./components/StatMathInput";
+import { QuickDiceSection } from "./components/QuickDiceSection";
+import { RollingTerminal } from "./components/RollingTerminal";
+import { FormulaShortcutsSection } from "./components/FormulaShortcutsSection";
+import { NavigationSidebar } from "./components/NavigationSidebar";
+import { clearMessages } from "./components/chat/chatStorage";
+import { HandoutNotificationToast } from "./components/HandoutNotificationToast";
+import { RollNotificationToast, RollToastData } from "./components/RollNotificationToast";
+import { StatusPostIt } from "./components/StatusPostIts";
+import { LazyModuleBoundary } from "./components/LazyModuleBoundary";
+import { isSystemRecordId } from "./utils/handoutsLogic";
+import { splitStatusEffectsForHud, StatusEffect } from "./utils/statusEffects";
 import {
-  GameMode,
-  GameModeConfig,
-  StatusEffectItem,
-  STATUS_COLOR_PALETTE,
-  normalizeStatusEffects,
-  PericiaItem,
-  DEFAULT_PERICIAS,
-  VALID_PERICIA_DICE,
-  normalizePericias,
-} from "./types";
-import demologiaLogoUrl from "./assets/demologia_logo.png";
+  evaluateDiceFormula,
+  getDefaultAttributeRollFormula,
+  normalizeCustomFormulas,
+  CustomRollFormula,
+  canSelectExtraSheetForRoll,
+  resolveRollActiveFichaId,
+} from "./utils/diceFormula";
+import {
+  isOcultistaSheetName,
+  shouldAutoSyncMainSheet,
+  shouldAutoSyncExtraSheet,
+  findOcultistaPlayerRecordIds,
+} from "./utils/sheetSync";
+import {
+  CARNAMAL_DICE_OPTIONS,
+  isDefaultStatusKey,
+  isDiceStatusKey,
+  normalizeCarnamalDie,
+  canRemoveStatusVariable,
+  canRenameStatusVariable,
+  sanitizeCarnamalVariables,
+} from "./utils/statusVariables";
+import {
+  normalizeEpValue,
+  protectPlayerEpOnSave,
+  resolveMasterEpUpdate,
+} from "./utils/epLogic";
+import {
+  getAttributeLimitForLevel,
+  getAttributeLimitForStat,
+  isAttributeOverLimit,
+  migrateSheetForLevelSystem,
+  normalizeLevel,
+  parseAndValidateLevelChange,
+  protectPlayerLevelOnSave,
+  resolveAttributeUpdateWithProfile,
+  resolveMasterLevelUpdate,
+} from "./utils/levelSystem";
+import {
+  CharacterProfileId,
+  DEFAULT_CHARACTER_PROFILE,
+  getProfileBonusEntries,
+  getProfileBonusForStat,
+  getProfileDefinition,
+  isCharacterProfileId,
+  normalizeCharacterProfile,
+} from "./utils/profiles";
+import {
+  buildPlayersRevisionSignature,
+  createVisibilityPoller,
+} from "./utils/visibilityPolling";
+import {
+  isValidModeConfigPayload,
+  isValidTargetBroadcastPayload,
+  sanitizeImportedSheetJson,
+  sanitizeRollHistoryHtml,
+} from "./utils/security";
+import { SheetLevelControl } from "./components/SheetLevelControl";
+import { UltimoSuspiroBadge } from "./components/UltimoSuspiroBadge";
+import { UltimoSuspiroMinigameModal } from "./components/UltimoSuspiroMinigameModal";
+import { MasterUltimoSuspiroControls } from "./components/MasterUltimoSuspiroControls";
+import { PdiSection } from "./components/PdiSection";
+import { PdiEditorModal } from "./components/PdiEditorModal";
+import {
+  PROFILE_THEME_MAP,
+  ProfileSymbolIcon,
+} from "./components/CharacterProfileButton";
+import { ProfileSelectorModal } from "./components/ProfileSelectorModal";
+import { RitualsSection } from "./components/RitualsSection";
+import { UseRitualModal } from "./components/UseRitualModal";
+import {
+  CreatureRichInlineText,
+  CreatureRichText,
+  CreatureRichTextQuickBar,
+} from "./components/CreatureRichText";
+import { stripCreatureRichTextForPreview } from "./utils/creatureRichText";
+import {
+  RITUAL_TEST_FORMULA,
+  RitualItem,
+  RitualTestOutcome,
+  createDefaultRitual,
+  evaluateRitualTestOutcome,
+  getRitualAffiliationDefinition,
+  getRitualCapacityState,
+  normalizeRitualAffiliations,
+  normalizeRitualCost,
+  normalizeRitualDifficulty,
+  normalizeRitualLevel,
+  normalizeRituals,
+} from "./utils/rituals";
+import {
+  InitiativeFilterState,
+  createInitialInitiativeFilterState,
+  reconcileInitiativeSelection,
+  rollFilteredInitiatives,
+} from "./utils/initiativeFilter";
+import {
+  DEFAULT_PDIS,
+  PdiItem,
+  getActivePdiBadgesForStat,
+  normalizePdis,
+  protectPlayerPdisOnSave,
+  removePdiItem,
+  togglePdiActive,
+  upsertPdiItem,
+} from "./utils/pdi";
+import {
+  advanceUltimoSuspiroTurn,
+  applySurvivalTestResult,
+  canCharacterAct,
+  canTriggerSurvivalTest,
+  CoinSide,
+  createDefaultUltimoSuspiroState,
+  extractVitAttribute,
+  formatUltimoSuspiroNotification,
+  normalizeUltimoSuspiroState,
+  protectUltimoSuspiroOnSave,
+  reconcileHpChangeForUltimoSuspiro,
+  resolveLastChanceCoinFlip,
+  resolveMasterFinalizeDeath,
+  resolveMasterRevive,
+  UltimoSuspiroEventType,
+  UltimoSuspiroRollSummary,
+  UltimoSuspiroState,
+} from "./utils/ultimoSuspiro";
+import { useMinigamesSync } from "./services/useMinigamesSync";
+import {
+  useMasterDataPushSync,
+  type DataPushFadePhase,
+} from "./services/useMasterDataPushSync";
+import {
+  MODE_FADE_HOLD_AFTER_SWAP_MS,
+  MODE_FADE_OUT_CLEANUP_MS,
+  MODE_FADE_SWAP_DELAY_MS,
+  resolveActiveGameMode,
+  resolveModeTransitionAction,
+} from "./utils/modeTransition";
+import { useMasterLibrarySync } from "./services/useMasterLibrarySync";
+import { useSceneDirectorSync } from "./services/useSceneDirectorSync";
+import { useTabletopThemeSync } from "./services/useTabletopThemeSync";
+import { useSessionUtilitiesSync } from "./services/useSessionUtilitiesSync";
+import { resolveEffectiveBranding } from "./utils/tabletopCustomization";
+import { PlayerSceneOverlayBar } from "./components/PlayerSceneOverlayBar";
+import type { MasterTabId } from "./components/MasterHeaderBar";
+import type { NarrativeScene, SceneBackgroundPayload } from "./types/sceneDirector";
+import type { SoundBoardEffect } from "./utils/soundBoard";
+import {
+  SCENE_BACKGROUND_LOCAL_KEY,
+  SCENE_BACKGROUND_RECORD_ID,
+  buildExecutionSchedule,
+  clampBlackoutHoldSec,
+  clampFadeTransitionSec,
+  clampOstFadeOutSec,
+  detectBackgroundMediaType,
+  normalizeBlackoutEasingDirection,
+  normalizeBlackoutEasingStyle,
+  normalizeSceneBackgroundPayload,
+  normalizeSceneFadeCuePayload,
+  resolveFadeEasingCss,
+  type SceneFadeCuePayload,
+} from "./utils/sceneBuilder";
+import { PlayerDataPushFadeOverlay } from "./components/PlayerDataPushFadeOverlay";
+import {
+  applyMasterDataToSheetState,
+  summarizeMasterPush,
+} from "./utils/masterDataPush";
+import {
+  playDiceRollSound,
+  unlockDiceAudioContext,
+} from "./utils/diceSound";
+import { usePlayerSettings } from "./hooks/usePlayerSettings";
+import { useWakeLock } from "./hooks/useWakeLock";
+import { PlayerSettingsView } from "./components/PlayerSettingsView";
+import { GameMode, GameModeConfig, HandoutItem } from "./types";
+import { DEMOLOGIA_LOGO_URL } from "./constants/branding";
+import { MotionConfig, AnimatePresence } from "motion/react";
+import {
+  MotionModalBackdrop,
+  MotionSheetPanel,
+  MotionAccordion,
+  MotionTabSwitch,
+} from "./components/MotionPrimitives";
+
+const MasterHeaderBar = React.lazy(() =>
+  import("./components/MasterHeaderBar").then((m) => ({ default: m.MasterHeaderBar }))
+);
+const MasterOstPanel = React.lazy(() =>
+  import("./components/MasterOstPanel").then((m) => ({ default: m.MasterOstPanel }))
+);
+const MasterPlayersView = React.lazy(() =>
+  import("./components/MasterPlayersView").then((m) => ({ default: m.MasterPlayersView }))
+);
+const MasterGameModeModal = React.lazy(() =>
+  import("./components/MasterGameModeModal").then((m) => ({ default: m.MasterGameModeModal }))
+);
+const MasterUtilitiesView = React.lazy(() =>
+  import("./components/MasterUtilitiesView").then((m) => ({ default: m.MasterUtilitiesView }))
+);
+const MasterLibraryView = React.lazy(() =>
+  import("./components/MasterLibraryView").then((m) => ({ default: m.MasterLibraryView }))
+);
+const MasterSceneDirectorView = React.lazy(() =>
+  import("./components/MasterSceneDirectorView").then((m) => ({
+    default: m.MasterSceneDirectorView,
+  }))
+);
+const MasterCustomizationView = React.lazy(() =>
+  import("./components/MasterCustomizationView").then((m) => ({
+    default: m.MasterCustomizationView,
+  }))
+);
+const MasterCreationsView = React.lazy(() =>
+  import("./components/MasterCreationsView").then((m) => ({
+    default: m.MasterCreationsView,
+  }))
+);
+const CadernoDeCampoView = React.lazy(() =>
+  import("./components/CadernoDeCampoView").then((m) => ({ default: m.CadernoDeCampoView }))
+);
+const SupabaseDiagnosticPanel = React.lazy(() =>
+  import("./components/SupabaseDiagnosticPanel").then((m) => ({
+    default: m.SupabaseDiagnosticPanel,
+  }))
+);
+const TabletopGrid = React.lazy(() =>
+  import("./components/TabletopGrid").then((m) => ({ default: m.TabletopGrid }))
+);
+const ChatContainer = React.lazy(() =>
+  import("./components/chat/ChatContainer").then((m) => ({ default: m.ChatContainer }))
+);
+const HandoutsView = React.lazy(() =>
+  import("./components/HandoutsView").then((m) => ({ default: m.HandoutsView }))
+);
+const HandoutViewerModal = React.lazy(() =>
+  import("./components/HandoutViewerModal").then((m) => ({ default: m.HandoutViewerModal }))
+);
+const PlayerMinigameOverlay = React.lazy(() =>
+  import("./components/minigames/PlayerMinigameOverlay").then((m) => ({
+    default: m.PlayerMinigameOverlay,
+  }))
+);
+const MasterMinigameNotificationToast = React.lazy(() =>
+  import("./components/minigames/MasterMinigameNotificationToast").then((m) => ({
+    default: m.MasterMinigameNotificationToast,
+  }))
+);
+const PlayerPauseOverlay = React.lazy(() =>
+  import("./components/utilities/PlayerPauseOverlay").then((m) => ({
+    default: m.PlayerPauseOverlay,
+  }))
+);
+const PlayerPollModal = React.lazy(() =>
+  import("./components/utilities/PlayerPollModal").then((m) => ({
+    default: m.PlayerPollModal,
+  }))
+);
+
+const MestreStatInput = StatMathInput;
 
 const TypewriterText = ({ text, className, style, speed = 50 }: { text: string, className?: string, style?: any, speed?: number }) => {
   const [displayedText, setDisplayedText] = useState("");
@@ -73,36 +329,7 @@ const isVideoBackground = (url: string | null | undefined): boolean => {
   );
 };
 
-export const DICE_OPTIONS = ["1d4", "1d6", "1d8", "1d10", "1d12", "1d20"] as const;
-export type DiceOption = (typeof DICE_OPTIONS)[number];
-
-export const sanitizeVariables = (vars: Record<string, any> = {}): Record<string, any> => {
-  const sanitized: Record<string, any> = {};
-
-  // Status padrões obrigatórios na ordem correta: VIT, SAN, FS, MT
-  sanitized["VIT"] = typeof vars["VIT"] === "number" ? vars["VIT"] : Number(vars["VIT"] ?? 1) || 1;
-  sanitized["SAN"] = typeof vars["SAN"] === "number" ? vars["SAN"] : Number(vars["SAN"] ?? 1) || 1;
-
-  const validDice = ["1d4", "1d6", "1d8", "1d10", "1d12", "1d20"];
-  const rawFs = String(vars["FS"] ?? "1d4").toLowerCase();
-  sanitized["FS"] = validDice.includes(rawFs) ? rawFs : "1d4";
-
-  const rawMt = String(vars["MT"] ?? "1d4").toLowerCase();
-  sanitized["MT"] = validDice.includes(rawMt) ? rawMt : "1d4";
-
-  // Exclui explicitamente os antigos atributos AGL, OCU, INT, FOR
-  const banned = ["AGL", "OCU", "INT", "FOR"];
-  Object.entries(vars).forEach(([k, v]) => {
-    const upper = k.trim().toUpperCase();
-    if (!banned.includes(upper) && !["VIT", "SAN", "FS", "MT"].includes(upper)) {
-      sanitized[upper] = v;
-    }
-  });
-
-  return sanitized;
-};
-
-export const calculateMaxStats = (variables: Record<string, any> = {}) => {
+export const calculateMaxStats = (variables: Record<string, number | string> = {}) => {
   const findVal = (name: string): number => {
     const entry = Object.entries(variables).find(
       ([k]) => k.trim().toUpperCase() === name.toUpperCase()
@@ -114,17 +341,18 @@ export const calculateMaxStats = (variables: Record<string, any> = {}) => {
     return 0;
   };
 
-  const vit = findVal("VIT") || 1;
-  const san = findVal("SAN") || 1;
+  const vit = findVal("VIT");
+  const agl = findVal("AGL");
+  const san = findVal("SAN");
 
   const hpMax = Math.max(1, 20 + vit * 6);
-  const peMax = Math.max(0, 5 + san * 2);
+  const peMax = Math.max(0, 5 + agl * 3 + san * 2);
   const smMax = Math.max(1, 30 + san * 4);
 
-  return { hpMax, peMax, smMax, vit, san };
+  return { hpMax, peMax, smMax, vit, agl, san };
 };
 
-const defaultInitialVariables: Record<string, any> = {
+const defaultInitialVariables: Record<string, number | string> = {
   VIT: 1,
   SAN: 1,
   FS: "1d4",
@@ -137,6 +365,8 @@ const defaultState = {
   hp: { current: defaultInitialMax.hpMax, max: defaultInitialMax.hpMax },
   pe: { current: defaultInitialMax.peMax, max: defaultInitialMax.peMax },
   sm: { current: defaultInitialMax.smMax, max: defaultInitialMax.smMax },
+  ep: 0,
+  lv: 1,
   autoMaxStats: true,
   variables: defaultInitialVariables,
   skills: [
@@ -144,8 +374,8 @@ const defaultState = {
       id: 1,
       name: "JANE!",
       cost: 4,
-      desc: "Aumenta em +1 o dado de FS dos aliados",
-      test: "1d20",
+      desc: "Aumenta em +1 a FOR dos aliados",
+      test: "1d20+OCU",
       damage: "",
       testVar: "",
       damageVar: "",
@@ -155,8 +385,8 @@ const defaultState = {
       name: "SMEELS",
       cost: 1,
       desc: "Ataque básico",
-      test: "1d20",
-      damage: "1d8",
+      test: "1d20+OCU",
+      damage: "1d8+FOR",
       testVar: "",
       damageVar: "",
     },
@@ -167,188 +397,14 @@ const defaultState = {
     passivo: "",
     ativo: "",
   },
-  pericias: DEFAULT_PERICIAS,
   inventory: ["", "", "", "", "", ""],
-  statusEffects: [] as StatusEffectItem[],
   history: [] as string[],
-};
-
-import { StatMathInput } from "./components/StatMathInput";
-const MestreStatInput = StatMathInput;
-
-import { TabletopGrid } from "./components/TabletopGrid";
-import { QuickDiceSection } from "./components/QuickDiceSection";
-import { RollingTerminal } from "./components/RollingTerminal";
-import { FormulaShortcutsSection } from "./components/FormulaShortcutsSection";
-import { DossierVariablesSection } from "./components/DossierVariablesSection";
-import { DossierInventorySection } from "./components/DossierInventorySection";
-import { NavigationSidebar } from "./components/NavigationSidebar";
-import { ChatContainer, clearMessages } from "./components/chat";
-import { HandoutsView } from "./components/HandoutsView";
-import { HandoutViewerModal } from "./components/HandoutViewerModal";
-import { HandoutNotificationToast } from "./components/HandoutNotificationToast";
-import { useHandoutsSync } from "./services/useHandoutsSync";
-
-export interface RollResultData {
-  formula: string;
-  result: number;
-  details: string;
-  critical?: "crit" | "fumble" | "normal";
-  id?: number;
-}
-
-const RollNotificationToast = ({
-  roll,
-  onDismiss,
-}: {
-  roll: RollResultData | null;
-  onDismiss: () => void;
-}) => {
-  const [visible, setVisible] = useState(false);
-  const [activeRoll, setActiveRoll] = useState<RollResultData | null>(roll);
-
-  useEffect(() => {
-    if (roll) {
-      setActiveRoll(roll);
-      setVisible(true);
-      const timer = setTimeout(() => {
-        setVisible(false);
-      }, 3800);
-
-      return () => clearTimeout(timer);
-    } else {
-      setVisible(false);
-    }
-  }, [roll?.id, roll]);
-
-  if (!activeRoll) return null;
-
-  const isCrit = activeRoll.critical === "crit";
-  const isFumble = activeRoll.critical === "fumble";
-
-  return (
-    <div
-      className={`fixed top-4 sm:top-6 left-1/2 -translate-x-1/2 z-[9999] pointer-events-auto transition-all duration-300 ease-out ${
-        visible
-          ? "opacity-100 translate-y-0 scale-100"
-          : "opacity-0 -translate-y-6 scale-95 pointer-events-none"
-      }`}
-      style={{ maxWidth: "calc(100vw - 24px)", width: "370px" }}
-      role="alert"
-      aria-live="assertive"
-    >
-      <div
-        onClick={() => {
-          setVisible(false);
-          setTimeout(onDismiss, 250);
-        }}
-        className={`relative overflow-hidden cursor-pointer select-none rounded-none p-3.5 sm:p-4 bg-[#0a0a0f]/95 backdrop-blur-md border shadow-[0_16px_50px_rgba(0,0,0,0.92)] transition-transform active:scale-98 ${
-          isCrit
-            ? "border-amber-500/80 shadow-[0_0_30px_rgba(245,158,11,0.45)]"
-            : isFumble
-              ? "border-purple-600/80 shadow-[0_0_30px_rgba(147,51,234,0.4)]"
-              : "border-[#8f171c] shadow-[0_0_30px_rgba(143,23,28,0.5)]"
-        }`}
-      >
-        {/* Barra superior de status */}
-        <div
-          className={`h-[2px] w-full absolute top-0 left-0 ${
-            isCrit
-              ? "bg-gradient-to-r from-amber-500 via-yellow-300 to-amber-500"
-              : isFumble
-                ? "bg-gradient-to-r from-purple-700 via-purple-400 to-purple-700"
-                : "bg-gradient-to-r from-[#8f171c] via-[#ef4444] to-[#8f171c]"
-          }`}
-        />
-
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div
-              className={`w-9 h-9 rounded-none border flex items-center justify-center shrink-0 ${
-                isCrit
-                  ? "bg-amber-950/60 border-amber-500/60 text-amber-300"
-                  : isFumble
-                    ? "bg-purple-950/60 border-purple-500/60 text-purple-300"
-                    : "bg-[#1f0b0e] border-[#8f171c] text-[#ff8085]"
-              }`}
-            >
-              <Dices size={19} className="animate-spin-once" />
-            </div>
-
-            <div className="flex flex-col min-w-0">
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-[10px] font-mono uppercase tracking-wider text-[#9e9ea8]">
-                  Resultado
-                </span>
-                {isCrit && (
-                  <span className="text-amber-400 font-extrabold px-1 bg-amber-950/60 border border-amber-600/40 text-[9px] uppercase">
-                    Crítico!
-                  </span>
-                )}
-                {isFumble && (
-                  <span className="text-purple-400 font-extrabold px-1 bg-purple-950/60 border border-purple-600/40 text-[9px] uppercase">
-                    Desastre!
-                  </span>
-                )}
-              </div>
-              <span className="text-xs font-bold text-white uppercase tracking-wide truncate">
-                {activeRoll.formula}
-              </span>
-            </div>
-          </div>
-
-          {/* Resultado em destaque */}
-          <div className="flex items-center gap-2 shrink-0">
-            <span
-              className={`text-3xl font-extrabold font-mono leading-none tracking-tight ${
-                isCrit
-                  ? "text-amber-300 drop-shadow-[0_0_10px_rgba(245,158,11,0.7)]"
-                  : isFumble
-                    ? "text-purple-300 drop-shadow-[0_0_10px_rgba(147,51,234,0.7)]"
-                    : "text-white drop-shadow-[0_0_10px_rgba(239,68,68,0.8)]"
-              }`}
-            >
-              {activeRoll.result}
-            </span>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setVisible(false);
-                setTimeout(onDismiss, 200);
-              }}
-              className="text-[#6c6b78] hover:text-white p-1 ml-1 cursor-pointer transition-colors"
-              title="Fechar notificação"
-            >
-              <X size={14} />
-            </button>
-          </div>
-        </div>
-
-        {/* Detalhes dos dados jogados */}
-        {activeRoll.details && activeRoll.details !== "Valor fixo" && (
-          <div className="mt-2 pt-1.5 border-t border-white/10 flex items-center justify-between text-[11px] font-mono text-[#a2a2b0]">
-            <span className="truncate max-w-[260px]">{activeRoll.details}</span>
-            <span className="text-[9px] text-[#6e6d7a] uppercase shrink-0">toque para fechar</span>
-          </div>
-        )}
-
-        {/* Barra de progresso do timer animada */}
-        <div className="absolute bottom-0 left-0 right-0 h-[2px] bg-white/10 overflow-hidden">
-          <div
-            key={activeRoll.id || activeRoll.result}
-            className={`h-full animate-toast-shrink ${
-              isCrit
-                ? "bg-amber-400"
-                : isFumble
-                  ? "bg-purple-400"
-                  : "bg-[#ef4444]"
-            }`}
-          />
-        </div>
-      </div>
-    </div>
-  );
+  statusEffects: [] as StatusEffect[],
+  customFormulas: [] as CustomRollFormula[],
+  ultimoSuspiro: createDefaultUltimoSuspiroState(),
+  pdis: DEFAULT_PDIS,
+  rituals: [] as RitualItem[],
+  profile: DEFAULT_CHARACTER_PROFILE as CharacterProfileId,
 };
 
 export default function App() {
@@ -357,16 +413,61 @@ export default function App() {
       const item = localStorage.getItem("rpgSheetState");
       if (item) {
         const parsed = JSON.parse(item);
-        if (parsed.variables) {
-          parsed.variables = sanitizeVariables(parsed.variables);
+        if (parsed && parsed.customFormulas === undefined) {
+          try {
+            const legacy = localStorage.getItem("op_custom_formula_shortcuts");
+            if (legacy) {
+              parsed.customFormulas = normalizeCustomFormulas(JSON.parse(legacy));
+            }
+          } catch {}
         }
-        return parsed;
+        const hydratedVars = sanitizeCarnamalVariables(parsed?.variables);
+        const hydratedHpCurrent = parsed?.hp?.current ?? parsed?.hpCurrent ?? defaultInitialMax.hpMax;
+        const normalizedUs = normalizeUltimoSuspiroState(parsed?.ultimoSuspiro, hydratedHpCurrent);
+        const normalizedProfile = normalizeCharacterProfile(parsed?.profile);
+        const hydratedPdis = normalizePdis(
+          Array.isArray(parsed?.pdis) ? parsed.pdis : parsed?.pericias,
+          [],
+        );
+        return {
+          ...parsed,
+          variables: hydratedVars,
+          hp: {
+            current: normalizedUs.status === "dead" ? 0 : hydratedHpCurrent,
+            max: parsed?.hp?.max ?? parsed?.hpMax ?? defaultInitialMax.hpMax,
+          },
+          ep: normalizeEpValue(parsed?.ep, 0),
+          lv: normalizeLevel(
+            parsed?.lv,
+            hydratedVars,
+            isCharacterProfileId(parsed?.profile) ? normalizedProfile : undefined,
+          ),
+          profile: normalizedProfile,
+          ultimoSuspiro: normalizedUs,
+          pdis: hydratedPdis,
+          rituals: normalizeRituals(parsed?.rituals),
+        };
       }
       return defaultState;
     } catch {
       return defaultState;
     }
   });
+  const authoritativeEpRef = useRef<number>(normalizeEpValue(mainState?.ep, 0));
+  const authoritativeLvRef = useRef<number>(
+    normalizeLevel(mainState?.lv, mainState?.variables, mainState?.profile),
+  );
+  const authoritativeUltimoSuspiroRef = useRef<UltimoSuspiroState>(
+    normalizeUltimoSuspiroState(mainState?.ultimoSuspiro, mainState?.hp?.current),
+  );
+  const authoritativePdisRef = useRef<PdiItem[]>(
+    normalizePdis(mainState?.pdis, []),
+  );
+  const seenUltimoSuspiroEventsRef = useRef<Set<string>>(new Set());
+  const [isUltimoSuspiroModalOpen, setIsUltimoSuspiroModalOpen] = useState(false);
+  const [isPdiModalOpen, setIsPdiModalOpen] = useState(false);
+  const [editingPdiItem, setEditingPdiItem] = useState<PdiItem | null>(null);
+  const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
 
   const [extraFichas, setExtraFichas] = useState<any[]>(() => {
     try {
@@ -374,10 +475,29 @@ export default function App() {
       if (cached) {
         const parsed = JSON.parse(cached);
         if (Array.isArray(parsed)) {
-          return parsed.map((f) => ({
-            ...f,
-            variables: sanitizeVariables(f.variables || {}),
-          }));
+          return parsed.map((f: any) => {
+            const prof = normalizeCharacterProfile(f?.profile);
+            const cleanVars = sanitizeCarnamalVariables(f?.variables);
+            return {
+              ...f,
+              variables: cleanVars,
+              profile: prof,
+              lv: normalizeLevel(
+                f?.lv,
+                cleanVars,
+                isCharacterProfileId(f?.profile) ? prof : undefined,
+              ),
+              ultimoSuspiro: normalizeUltimoSuspiroState(
+                f?.ultimoSuspiro,
+                f?.hp?.current ?? f?.hpCurrent ?? defaultInitialMax.hpMax,
+              ),
+              pdis: normalizePdis(
+                Array.isArray(f?.pdis) ? f.pdis : f?.pericias,
+                [],
+              ),
+              rituals: normalizeRituals(f?.rituals),
+            };
+          });
         }
       }
     } catch (e) {}
@@ -398,12 +518,21 @@ export default function App() {
     };
   }, [extraFichas]);
 
+  const [isMestreAuth, setIsMestreAuth] = useState(false);
   const [activeFichaId, setActiveFichaId] = useState("main"); // 'main' or the ID of an extra ficha
 
+  useEffect(() => {
+    if (!isMestreAuth && activeFichaId !== "main") {
+      setActiveFichaId("main");
+    }
+  }, [isMestreAuth, activeFichaId]);
+
+  const effectiveActiveFichaId = resolveRollActiveFichaId(isMestreAuth, activeFichaId);
+
   const rawState =
-    activeFichaId === "main"
+    effectiveActiveFichaId === "main"
       ? mainState
-      : extraFichas.find((f) => f.id === activeFichaId) || mainState;
+      : extraFichas.find((f) => f.id === effectiveActiveFichaId) || mainState;
 
   const state = {
     ...defaultState,
@@ -434,22 +563,58 @@ export default function App() {
         rawState.san?.max ??
         defaultState.sm.max,
     },
-    variables: sanitizeVariables(rawState.variables || defaultState.variables),
+    ep: normalizeEpValue(rawState.ep, 0),
+    profile: normalizeCharacterProfile(rawState.profile),
+    lv: normalizeLevel(
+      rawState.lv,
+      rawState.variables || defaultState.variables,
+      normalizeCharacterProfile(rawState.profile),
+    ),
+    variables: rawState.variables || defaultState.variables,
     skills: rawState.skills || defaultState.skills,
     inventory: rawState.inventory || defaultState.inventory,
-    statusEffects: normalizeStatusEffects(rawState.statusEffects),
-    pericias: normalizePericias(rawState.pericias),
     history: rawState.history || defaultState.history,
     tributo: rawState.tributo || defaultState.tributo,
+    statusEffects: Array.isArray(rawState.statusEffects) ? rawState.statusEffects : [],
+    customFormulas: normalizeCustomFormulas(rawState.customFormulas),
+    ultimoSuspiro: normalizeUltimoSuspiroState(
+      rawState.ultimoSuspiro,
+      rawState.hp?.current ?? rawState.hpCurrent ?? defaultState.hp.current,
+    ),
+    pdis: normalizePdis(rawState.pdis, []),
+    rituals: normalizeRituals(rawState.rituals),
   };
 
   const setState = (updater: any) => {
-    if (activeFichaId === "main") {
-      setMainState(updater);
+    if (effectiveActiveFichaId === "main") {
+      setMainState((prev: any) => {
+        const next = typeof updater === "function" ? updater(prev) : updater;
+        const guardedEp = protectPlayerEpOnSave(
+          next,
+          authoritativeEpRef.current,
+          isMestreAuth,
+        );
+        const guardedLv = protectPlayerLevelOnSave(
+          guardedEp,
+          authoritativeLvRef.current,
+          isMestreAuth,
+        );
+        const guardedUs = protectUltimoSuspiroOnSave(
+          guardedLv,
+          authoritativeUltimoSuspiroRef.current,
+          isMestreAuth,
+        );
+        return protectPlayerPdisOnSave(
+          guardedUs,
+          authoritativePdisRef.current,
+          isMestreAuth,
+        );
+      });
     } else {
       setExtraFichas((prev) =>
         prev.map((f) => {
-          if (f.id === activeFichaId) {
+          if (f.id === effectiveActiveFichaId) {
+            const normalizedExtraProfile = normalizeCharacterProfile(f.profile);
             const fullF = {
               ...defaultState,
               ...f,
@@ -475,9 +640,39 @@ export default function App() {
                   f.san?.max ??
                   defaultState.sm.max,
               },
+              ep: normalizeEpValue(f.ep, 0),
+              profile: normalizedExtraProfile,
+              lv: normalizeLevel(f.lv, f.variables, normalizedExtraProfile),
+              statusEffects: Array.isArray(f.statusEffects) ? f.statusEffects : [],
+              customFormulas: normalizeCustomFormulas(f.customFormulas),
+              ultimoSuspiro: normalizeUltimoSuspiroState(
+                f.ultimoSuspiro,
+                f.hp?.current ?? f.hpCurrent ?? defaultState.hp.current,
+              ),
+              pdis: normalizePdis(f.pdis, []),
+              rituals: normalizeRituals(f.rituals),
             };
-            const next =
+            const rawNext =
               typeof updater === "function" ? updater(fullF) : updater;
+            const guardedEp = protectPlayerEpOnSave(rawNext, fullF.ep, isMestreAuth);
+            const guardedLv = protectPlayerLevelOnSave(
+              guardedEp,
+              fullF.lv,
+              isMestreAuth,
+            );
+            const guardedUs = protectUltimoSuspiroOnSave(
+              guardedLv,
+              fullF.ultimoSuspiro,
+              isMestreAuth,
+            );
+            const next = protectPlayerPdisOnSave(
+              guardedUs,
+              fullF.pdis,
+              isMestreAuth,
+            );
+            if (next.name !== f.name && isOcultistaSheetName(next.name)) {
+              next.manualOcultistaSync = false;
+            }
             if (next.synchronized) {
               next.last_local_edit = Date.now();
             }
@@ -491,8 +686,8 @@ export default function App() {
 
   const [activeSkill, setActiveSkill] = useState<number | null>(null);
   const [editingSkill, setEditingSkill] = useState<number | null>(null);
-  const [editingPericiaId, setEditingPericiaId] = useState<string | null>(null);
-  const [stayOnFichaAfterAuth, setStayOnFichaAfterAuth] = useState(false);
+  const [activeRitual, setActiveRitual] = useState<number | null>(null);
+  const [editingRitual, setEditingRitual] = useState<number | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [currentPage, setCurrentPage] = useState("ficha");
   const [activeTributo, setActiveTributo] = useState(false);
@@ -504,28 +699,140 @@ export default function App() {
     critical?: "crit" | "fumble" | "normal";
   } | null>(null);
   const [quickDiceQty, setQuickDiceQty] = useState<number>(1);
+  const [diceInNormalSheet, setDiceInNormalSheet] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("op_dice_in_sheet_normal") === "true";
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        "op_dice_in_sheet_normal",
+        diceInNormalSheet ? "true" : "false",
+      );
+    } catch {}
+  }, [diceInNormalSheet]);
   const historyRef = useRef<HTMLDivElement>(null);
   const [isShaking, setIsShaking] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [useSkillModalId, setUseSkillModalId] = useState<number | null>(null);
   const [skillModalTested, setSkillModalTested] = useState(false);
+  const [useRitualModalId, setUseRitualModalId] = useState<number | null>(null);
+  const [ritualModalOutcome, setRitualModalOutcome] =
+    useState<RitualTestOutcome | null>(null);
   const [userUid, setUserUid] = useState<string | null>(null);
   const userUidRef = useRef<string | null>(null);
   useEffect(() => {
     userUidRef.current = userUid;
   }, [userUid]);
   const [players, setPlayers] = useState<any[]>([]);
-  const [isMestreAuth, setIsMestreAuth] = useState(false);
   const [initiatives, setInitiatives] = useState<Record<string, number>>({});
-  const [mestreTab, setMestreTab] = useState<
-    "fichas" | "ost" | "extras" | "handouts"
-  >("fichas");
+  const initiativeFilterRef = useRef<InitiativeFilterState>(
+    createInitialInitiativeFilterState(),
+  );
+  const [mestreTab, setMestreTab] = useState<MasterTabId>("fichas");
+  const [rollToast, setRollToast] = useState<RollToastData | null>(null);
+  const dismissRollToast = useCallback(() => setRollToast(null), []);
+  const {
+    settings: playerSettings,
+    updateSettings: updatePlayerSettings,
+    resetSettings: resetPlayerSettings,
+  } = usePlayerSettings();
+  const wakeLock = useWakeLock();
+  const [quickViewHandout, setQuickViewHandout] = useState<HandoutItem | null>(null);
   const [mestreViewMode, setMestreViewMode] = useState<"grid" | "list">("grid");
   const [globalGridState, setGlobalGridState] = useState<any>({ objects: [] });
   const [deletingFichaId, setDeletingFichaId] = useState<string | null>(null);
-  const [customStyle, setCustomStyle] = useState<any>({ backgroundUrl: null });
-  const [quickViewingHandoutId, setQuickViewingHandoutId] = useState<string | null>(null);
+  const bgUpdatedAtRef = useRef<number>(0);
+  const [customStyle, setCustomStyle] = useState<{
+    backgroundUrl: string | null;
+    backgroundMediaType?: "image" | "gif" | "video" | null;
+    backgroundFade?: number;
+  }>(() => {
+    try {
+      const saved = localStorage.getItem(SCENE_BACKGROUND_LOCAL_KEY);
+      if (saved) {
+        const parsed = normalizeSceneBackgroundPayload(JSON.parse(saved));
+        if (parsed) {
+          bgUpdatedAtRef.current = parsed.updatedAt;
+          if (parsed.mode === "custom" && parsed.url) {
+            return {
+              backgroundUrl: parsed.url,
+              backgroundMediaType:
+                parsed.mediaType || detectBackgroundMediaType(parsed.url),
+            };
+          }
+        }
+      }
+    } catch {
+      // ignore corrupted localStorage entry
+    }
+    return { backgroundUrl: null, backgroundMediaType: null };
+  });
+
+  const applySceneBackgroundLocally = useCallback(
+    (payload: SceneBackgroundPayload, force = false) => {
+      if (!force && payload.updatedAt > 0 && payload.updatedAt < bgUpdatedAtRef.current) {
+        return;
+      }
+      bgUpdatedAtRef.current = Math.max(bgUpdatedAtRef.current, payload.updatedAt || Date.now());
+      try {
+        localStorage.setItem(SCENE_BACKGROUND_LOCAL_KEY, JSON.stringify(payload));
+      } catch {
+        // ignore quota errors
+      }
+      if (payload.mode === "default" || !payload.url) {
+        setCustomStyle((prev) => ({
+          ...prev,
+          backgroundUrl: null,
+          backgroundMediaType: null,
+        }));
+      } else {
+        setCustomStyle((prev) => ({
+          ...prev,
+          backgroundUrl: payload.url,
+          backgroundMediaType:
+            payload.mediaType || detectBackgroundMediaType(payload.url!),
+        }));
+      }
+    },
+    [],
+  );
+
+  const handleApplySceneBackground = useCallback(
+    async (rawPayload: Partial<SceneBackgroundPayload>) => {
+      const normalized = normalizeSceneBackgroundPayload({
+        ...rawPayload,
+        updatedAt: Date.now(),
+      });
+      if (!normalized) return;
+
+      applySceneBackgroundLocally(normalized, true);
+
+      try {
+        globalChannelRef.current?.send({
+          type: "broadcast",
+          event: "scene_background",
+          payload: normalized,
+        });
+      } catch {
+        // realtime broadcast best-effort
+      }
+
+      try {
+        await supabase.from("players").upsert({
+          id: SCENE_BACKGROUND_RECORD_ID,
+          data: { sceneBackground: normalized },
+        });
+      } catch (err) {
+        console.warn("[SceneBackground] Falha ao persistir fundo da cena:", err);
+      }
+    },
+    [applySceneBackgroundLocally],
+  );
 
   // Sincronizador de Trilha Sonora Nativo via Supabase e Web Audio API
   const currentRoomId = useMemo(() => {
@@ -538,11 +845,31 @@ export default function App() {
 
   const musicSync = useMemo(() => new MusicSync(supabase), []);
   const [playbackState, setPlaybackState] = useState<PlaybackState | null>(null);
+  const [ostTracks, setOstTracks] = useState<Track[]>(() => musicSync.getTracks());
+  const [soundBoardEffects, setSoundBoardEffects] = useState<SoundBoardEffect[]>(
+    () => musicSync.soundBoard.getSnapshot().effects,
+  );
   const [ostAudioAccepted, setOstAudioAccepted] = useState(false);
+
+  useEffect(() => {
+    setOstTracks(musicSync.getTracks());
+    const unsubTracks = musicSync.onTracksChange((nextTracks) => {
+      setOstTracks(nextTracks);
+    });
+    setSoundBoardEffects(musicSync.soundBoard.getSnapshot().effects);
+    const unsubSfx = musicSync.soundBoard.onSnapshotChange((snap) => {
+      setSoundBoardEffects(snap.effects);
+    });
+    return () => {
+      unsubTracks();
+      unsubSfx();
+    };
+  }, [musicSync]);
 
   const handleUnlockOstAudio = () => {
     if (ostAudioAccepted) return;
     musicSync.unlockAudio();
+    unlockDiceAudioContext();
     setOstAudioAccepted(true);
   };
 
@@ -560,118 +887,96 @@ export default function App() {
   const [passwordInput, setPasswordInput] = useState("");
   const [passwordError, setPasswordError] = useState(false);
   const [supabaseConfigError, setSupabaseConfigError] = useState<string | null>(null);
-  const [diagLoading, setDiagLoading] = useState(false);
-  const [diagResults, setDiagResults] = useState<
-    | {
-        label: string;
-        ok: boolean;
-        detail: string;
-      }[]
-    | null
-  >(null);
 
-  const runSupabaseDiagnostics = async () => {
-    setDiagLoading(true);
-    const checks: { label: string; ok: boolean; detail: string }[] = [];
-
-    // 1. Variáveis de ambiente
-    const hasKeys = Boolean(supabaseUrl && supabaseAnonKey);
-    checks.push({
-      label: "Chaves de API (URL + Anon Key)",
-      ok: hasKeys,
-      detail: hasKeys ? "Configuradas" : "Ausentes nas variáveis de ambiente",
-    });
-
-    // 2. Tabela public.players (Leitura + Escrita)
-    try {
-      const t0 = Date.now();
-      const { error } = await supabase.from("players").select("id").limit(1);
-      const ms = Date.now() - t0;
-      checks.push({
-        label: "Tabela public.players (Fichas/Chat/Grid)",
-        ok: !error,
-        detail: error ? `${error.message} (${error.code || "erro"})` : `OK (${ms}ms)`,
-      });
-    } catch (e: any) {
-      checks.push({
-        label: "Tabela public.players (Fichas/Chat/Grid)",
-        ok: false,
-        detail: e?.message || "Falha de rede",
-      });
-    }
-
-    // 3. Tabela public.playback_state (OST)
-    try {
-      const { error } = await supabase.from("playback_state").select("room_id").limit(1);
-      checks.push({
-        label: "Tabela public.playback_state (Estado OST)",
-        ok: !error,
-        detail: error
-          ? `Não encontrada (usando fallback em players)`
-          : "OK (Tabela dedicada ativa)",
-      });
-    } catch (e: any) {
-      checks.push({
-        label: "Tabela public.playback_state (Estado OST)",
-        ok: false,
-        detail: e?.message || "Falha de rede",
-      });
-    }
-
-    // 4. Tabela public.tracks (Biblioteca OST)
-    try {
-      const { error } = await supabase.from("tracks").select("id").limit(1);
-      checks.push({
-        label: "Tabela public.tracks (Trilhas OST)",
-        ok: !error,
-        detail: error
-          ? `Não encontrada (usando fallback em players)`
-          : "OK (Tabela dedicada ativa)",
-      });
-    } catch (e: any) {
-      checks.push({
-        label: "Tabela public.tracks (Trilhas OST)",
-        ok: false,
-        detail: e?.message || "Falha de rede",
-      });
-    }
-
-    // 5. Função RPC server_now()
-    try {
-      const { data, error } = await supabase.rpc("server_now");
-      checks.push({
-        label: "Função RPC public.server_now()",
-        ok: !error && Boolean(data),
-        detail: error ? "Ausente (usando relógio local)" : "OK (Sincronia NTP ativa)",
-      });
-    } catch {
-      checks.push({
-        label: "Função RPC public.server_now()",
-        ok: false,
-        detail: "Ausente (usando relógio local)",
-      });
-    }
-
-    setDiagResults(checks);
-    setDiagLoading(false);
-  };
-
-  // Sistema de Modos de Jogo: Modo Demologia proibido no Carnamal (sempre Real L)
+  // Modo exclusivo do Carnamal: Real L sempre ativo (Demologia desativado nesta edição)
   const [gameModeConfig, setGameModeConfig] = useState<GameModeConfig>(() => ({
     globalMode: "rl",
     playerModes: {},
   }));
   const [showModeModal, setShowModeModal] = useState(false);
 
-  // Modo ativo travado em "rl" (proibido modo Demologia no Carnamal)
-  const activeMode: GameMode = "rl";
-  const isRlMode = true;
+  // Modo alvo para o usuário local (se tiver override individual, usa ele; senão usa o global)
+  const targetActiveMode: GameMode = resolveActiveGameMode(gameModeConfig, userUid);
+  const [displayedMode, setDisplayedMode] = useState<GameMode>(targetActiveMode);
+  const [modeFadePhase, setModeFadePhase] = useState<DataPushFadePhase>("idle");
+  const isInitialModeMountRef = useRef(true);
+  const prevTargetModeRef = useRef<GameMode>(targetActiveMode);
+  const prevModeUidRef = useRef<string | null>(userUid);
+  const modeFadeTimersRef = useRef<number[]>([]);
 
-  // Garante classe .theme-rl ativa no documento
-  useEffect(() => {
-    document.documentElement.classList.add("theme-rl");
-    document.body.classList.add("theme-rl");
+  const clearModeFadeTimers = useCallback(() => {
+    modeFadeTimersRef.current.forEach((id) => window.clearTimeout(id));
+    modeFadeTimersRef.current = [];
   }, []);
+
+  useEffect(() => {
+    return () => clearModeFadeTimers();
+  }, [clearModeFadeTimers]);
+
+  useEffect(() => {
+    const isAuthHydration =
+      prevModeUidRef.current === null && userUid !== null;
+    prevModeUidRef.current = userUid;
+
+    if (isInitialModeMountRef.current) {
+      isInitialModeMountRef.current = false;
+      prevTargetModeRef.current = targetActiveMode;
+      setDisplayedMode(targetActiveMode);
+      return;
+    }
+
+    const action = resolveModeTransitionAction({
+      previousMode: prevTargetModeRef.current,
+      nextMode: targetActiveMode,
+      skipTransition: Boolean(gameModeConfig.skipTransition),
+      isAuthHydration,
+    });
+
+    prevTargetModeRef.current = targetActiveMode;
+
+    if (action === "none") return;
+
+    clearModeFadeTimers();
+
+    if (action === "instant") {
+      setModeFadePhase("idle");
+      setDisplayedMode(targetActiveMode);
+      return;
+    }
+
+    // Mesma animação de Fade preto do envio de dados: escurece -> troca modo -> clareia
+    setModeFadePhase("in");
+    const swapTimer = window.setTimeout(() => {
+      setDisplayedMode(targetActiveMode);
+
+      const outTimer = window.setTimeout(() => {
+        setModeFadePhase("out");
+
+        const idleTimer = window.setTimeout(() => {
+          setModeFadePhase("idle");
+        }, MODE_FADE_OUT_CLEANUP_MS);
+        modeFadeTimersRef.current.push(idleTimer);
+      }, MODE_FADE_HOLD_AFTER_SWAP_MS);
+
+      modeFadeTimersRef.current.push(outTimer);
+    }, MODE_FADE_SWAP_DELAY_MS);
+
+    modeFadeTimersRef.current.push(swapTimer);
+  }, [targetActiveMode, gameModeConfig.skipTransition, userUid, clearModeFadeTimers]);
+
+  const activeMode: GameMode = displayedMode;
+  const isRlMode = activeMode === "rl";
+
+  // Aplica classe .theme-rl no documento para alternar paleta para branco/prata e silenciar elementos paranormais
+  useEffect(() => {
+    if (isRlMode) {
+      document.documentElement.classList.add("theme-rl");
+      document.body.classList.add("theme-rl");
+    } else {
+      document.documentElement.classList.remove("theme-rl");
+      document.body.classList.remove("theme-rl");
+    }
+  }, [isRlMode]);
 
   // Conecta e sincroniza a trilha sonora da mesa para todos os participantes (jogadores e Mestre)
   useEffect(() => {
@@ -721,49 +1026,329 @@ export default function App() {
   const [isOnline, setIsOnline] = useState(() => {
     return localStorage.getItem("rpgIsOnline") !== "false";
   });
+  const [ocultistaManualSync, setOcultistaManualSync] = useState<boolean>(false);
+  const [manualSyncFeedback, setManualSyncFeedback] = useState<{
+    type: "success" | "error" | "syncing";
+    text: string;
+  } | null>(null);
 
   useEffect(() => {
     localStorage.setItem("rpgIsOnline", isOnline.toString());
   }, [isOnline]);
 
-  const toggleFichaSync = async (ficha: any) => {
-    if (!userUid) {
-      alert("Você precisa estar conectado à internet/Supabase para sincronizar fichas.");
-      return;
-    }
-    const isNowSynced = !ficha.synchronized;
-    if (isNowSynced) {
-      const { last_local_edit, ...pureData } = ficha;
-      const updatedFicha = { ...pureData, synchronized: true };
-      setExtraFichas((prev) =>
-        prev.map((f) => (f.id === ficha.id ? updatedFicha : f))
+  const handoutsSync = useHandoutsSync({
+    userUid,
+    isMestreAuth,
+    isOnline,
+    players,
+  });
+
+  const minigamesSync = useMinigamesSync({
+    userUid,
+    playerName: state?.name || "Agente",
+    isMestreAuth,
+    isOnline,
+  });
+
+  const handleApplyMasterDataPush = useCallback((payload: any) => {
+    const summary = summarizeMasterPush(payload);
+    setMainState((prev: any) => {
+      const updated = applyMasterDataToSheetState(prev, payload);
+      if (payload?.pdi) {
+        authoritativePdisRef.current = normalizePdis(updated.pdis, []);
+      }
+      const historyList = Array.isArray(updated.history) ? updated.history : [];
+      const nextWithLog = {
+        ...updated,
+        history: summary
+          ? [
+              `<span style="color: #dc2626;">[Mestre] Dados recebidos: ${summary}</span>`,
+              ...historyList,
+            ].slice(0, 60)
+          : historyList,
+      };
+      try {
+        localStorage.setItem("rpgSheetState", JSON.stringify(nextWithLog));
+      } catch {}
+      return nextWithLog;
+    });
+  }, []);
+
+  const handleMasterPlayersPatchedLocally = useCallback(
+    (updatedRows: Record<string, any>) => {
+      setPlayers((current) =>
+        current.map((p) =>
+          updatedRows[p.id] ? { id: p.id, ...updatedRows[p.id] } : p
+        )
       );
-      const { error } = await supabase
-        .from("players")
-        .upsert({
-          id: `EXTRA_FICHA_${ficha.id}`,
-          data: updatedFicha,
-          updated_at: new Date().toISOString(),
+    },
+    []
+  );
+
+  const masterDataPushSync = useMasterDataPushSync({
+    userUid,
+    isMestreAuth,
+    isOnline,
+    onApplyPush: handleApplyMasterDataPush,
+    onPlayersUpdatedLocally: handleMasterPlayersPatchedLocally,
+  });
+
+  const masterLibrarySync = useMasterLibrarySync({
+    userUid,
+    isMestreAuth,
+    isOnline,
+  });
+
+  const handlePublicClockCompleted = useCallback((title: string) => {
+    setRollToast({
+      id: Date.now(),
+      formula: "RELÓGIO COMPLETO",
+      result: "MAX",
+      details: title,
+      critical: "fumble",
+    });
+  }, []);
+
+  const sceneDirectorSync = useSceneDirectorSync({
+    isMestreAuth,
+    isOnline,
+    onPublicClockCompleted: handlePublicClockCompleted,
+  });
+
+  const tabletopThemeSync = useTabletopThemeSync({
+    roomId: currentRoomId,
+    isMestreAuth,
+    isOnline,
+  });
+
+  const sessionUtilitiesSync = useSessionUtilitiesSync({
+    roomId: currentRoomId,
+    userUid,
+    isMestreAuth,
+    isOnline,
+  });
+
+  const handleLogoutMaster = useCallback(() => {
+    void sessionUtilitiesSync.releaseOwnedPauseOnLogout();
+    setIsMestreAuth(false);
+    setActiveFichaId("main");
+    setCurrentPage("ficha");
+  }, [sessionUtilitiesSync]);
+
+  const effectiveTabletopBranding = useMemo(
+    () => resolveEffectiveBranding(tabletopThemeSync.customization),
+    [tabletopThemeSync.customization],
+  );
+
+  const [runningTimelineSceneId, setRunningTimelineSceneId] = useState<string | null>(null);
+  const timelineTimersRef = useRef<number[]>([]);
+  const sceneFadeTimersRef = useRef<number[]>([]);
+  const sceneFadeRafsRef = useRef<number[]>([]);
+
+  const clearLocalScreenFade = useCallback(() => {
+    for (const raf of sceneFadeRafsRef.current) {
+      cancelAnimationFrame(raf);
+    }
+    sceneFadeRafsRef.current = [];
+    for (const tid of sceneFadeTimersRef.current) {
+      window.clearTimeout(tid);
+    }
+    sceneFadeTimersRef.current = [];
+    setFadeBlockState(null);
+  }, []);
+
+  const runLocalScreenFadeOverlay = useCallback(
+    (cue: SceneFadeCuePayload) => {
+      clearLocalScreenFade();
+      const timingFunction = resolveFadeEasingCss(
+        cue.easingStyle,
+        cue.easingDirection,
+      );
+      const targetOpacity = cue.mode === "blackout" ? 1 : cue.opacity;
+
+      const scheduleHoldAndFadeOut = (rafOffsetMs: number) => {
+        const fadeOutAtMs =
+          Math.round((cue.fadeInSec + cue.holdSeconds) * 1000) + rafOffsetMs;
+        const fadeOutTimer = window.setTimeout(() => {
+          setFadeBlockState({
+            layer: "Tela",
+            opacity: 0,
+            transitionDurationSec: cue.fadeOutSec,
+            timingFunction,
+          });
+          const clearTimer = window.setTimeout(() => {
+            setFadeBlockState(null);
+          }, Math.round(cue.fadeOutSec * 1000) + 90);
+          sceneFadeTimersRef.current.push(clearTimer);
+        }, fadeOutAtMs);
+        sceneFadeTimersRef.current.push(fadeOutTimer);
+      };
+
+      if (cue.fadeInSec > 0) {
+        setFadeBlockState({
+          layer: "Tela",
+          opacity: 0,
+          transitionDurationSec: 0,
+          timingFunction,
         });
-      if (error) {
-        console.warn("Erro ao sincronizar ficha extra:", error.message);
-        handleSupabaseError(error, "Sincronizar Ficha Extra");
+        const raf1 = requestAnimationFrame(() => {
+          const raf2 = requestAnimationFrame(() => {
+            setFadeBlockState({
+              layer: "Tela",
+              opacity: targetOpacity,
+              transitionDurationSec: cue.fadeInSec,
+              timingFunction,
+            });
+          });
+          sceneFadeRafsRef.current.push(raf2);
+        });
+        sceneFadeRafsRef.current.push(raf1);
+        scheduleHoldAndFadeOut(34);
+      } else {
+        setFadeBlockState({
+          layer: "Tela",
+          opacity: targetOpacity,
+          transitionDurationSec: 0,
+          timingFunction,
+        });
+        scheduleHoldAndFadeOut(0);
       }
-    } else {
-      const updatedFicha = { ...ficha, synchronized: false, last_local_edit: undefined };
-      setExtraFichas((prev) =>
-        prev.map((f) => (f.id === ficha.id ? updatedFicha : f))
-      );
-      const { error } = await supabase
-        .from("players")
-        .delete()
-        .eq("id", `EXTRA_FICHA_${ficha.id}`);
-      if (error) {
-        console.warn("Erro ao parar sincronização de ficha extra:", error.message);
-        handleSupabaseError(error, "Desativar Sincronização Ficha Extra");
-      }
+    },
+    [clearLocalScreenFade],
+  );
+
+  const cancelActiveTimeline = useCallback(() => {
+    for (const tid of timelineTimersRef.current) {
+      window.clearTimeout(tid);
     }
-  };
+    timelineTimersRef.current = [];
+    setRunningTimelineSceneId(null);
+    clearLocalScreenFade();
+  }, [clearLocalScreenFade]);
+
+  useEffect(() => {
+    return () => {
+      for (const tid of timelineTimersRef.current) {
+        window.clearTimeout(tid);
+      }
+      timelineTimersRef.current = [];
+      for (const raf of sceneFadeRafsRef.current) {
+        cancelAnimationFrame(raf);
+      }
+      sceneFadeRafsRef.current = [];
+      for (const tid of sceneFadeTimersRef.current) {
+        window.clearTimeout(tid);
+      }
+      sceneFadeTimersRef.current = [];
+    };
+  }, []);
+
+  const activeQuickViewHandout = useMemo(() => {
+    if (!quickViewHandout) return null;
+    return (
+      handoutsSync.handouts.find((h) => h.id === quickViewHandout.id) ||
+      quickViewHandout
+    );
+  }, [quickViewHandout, handoutsSync.handouts]);
+
+  const [hasOpenedQuickHandout, setHasOpenedQuickHandout] = useState(false);
+  const [hasOpenedModeModal, setHasOpenedModeModal] = useState(false);
+  const [hasOpenedMinigame, setHasOpenedMinigame] = useState(false);
+
+  useEffect(() => {
+    if (activeQuickViewHandout) setHasOpenedQuickHandout(true);
+  }, [activeQuickViewHandout]);
+
+  useEffect(() => {
+    if (showModeModal) setHasOpenedModeModal(true);
+  }, [showModeModal]);
+
+  useEffect(() => {
+    if (minigamesSync.activeAssignment) setHasOpenedMinigame(true);
+  }, [minigamesSync.activeAssignment]);
+
+  const quickViewFolderName = useMemo(() => {
+    if (!activeQuickViewHandout?.folderId) return null;
+    return (
+      handoutsSync.folders.find((f) => f.id === activeQuickViewHandout.folderId)
+        ?.name || null
+    );
+  }, [activeQuickViewHandout?.folderId, handoutsSync.folders]);
+
+  const ocultistaCount = useMemo(() => {
+    return (
+      players.filter((p) => isOcultistaSheetName(p.name)).length +
+      extraFichas.filter((f) => f.synchronized && isOcultistaSheetName(f.name))
+        .length
+    );
+  }, [players, extraFichas]);
+
+  const handleOpenModeModal = useCallback(() => setShowModeModal(true), []);
+  const handleCloseModeModal = useCallback(() => setShowModeModal(false), []);
+  const handleCloseQuickViewHandout = useCallback(() => setQuickViewHandout(null), []);
+  const handleBackToFicha = useCallback(() => setCurrentPage("ficha"), []);
+  const handleOpenSidebar = useCallback(() => setMenuOpen(true), []);
+  const chatCurrentUser = useMemo(
+    () => ({
+      id: userUid || "local_player",
+      name: state?.name || (isMestreAuth ? "Mestre" : "Agente"),
+      isMaster: isMestreAuth,
+    }),
+    [userUid, state?.name, isMestreAuth],
+  );
+
+  const handleInvokeCreatureSheets = useCallback(
+    async (
+      sheets: Record<string, any>[],
+    ): Promise<{ ok: true; count: number } | { ok: false; error: string }> => {
+      if (!isMestreAuth) {
+        return {
+          ok: false,
+          error: "Apenas o Mestre pode invocar criaturas na sessão ativa.",
+        };
+      }
+      if (!userUid) {
+        return {
+          ok: false,
+          error: "Você precisa estar conectado ao Supabase para invocar criaturas na sessão.",
+        };
+      }
+      if (!Array.isArray(sheets) || sheets.length === 0) {
+        return { ok: false, error: "Nenhuma criatura selecionada para invocação." };
+      }
+
+      const nowIso = new Date().toISOString();
+      const rows = sheets.map((sheet) => {
+        const { last_local_edit, ...pureData } = sheet;
+        return {
+          id: `EXTRA_FICHA_${sheet.id}`,
+          data: {
+            ...pureData,
+            synchronized: true,
+          },
+          updated_at: nowIso,
+        };
+      });
+
+      const { error } = await supabase.from("players").upsert(rows);
+      if (error) {
+        console.warn("Erro ao invocar criatura na sessão:", error.message);
+        handleSupabaseError(error, "Invocar Criatura na Sessão");
+        return {
+          ok: false,
+          error: error.message || "Falha ao sincronizar criatura invocada na sessão.",
+        };
+      }
+
+      setExtraFichas((prev) => [
+        ...sheets.map((s) => ({ ...s, synchronized: true })),
+        ...prev,
+      ]);
+
+      return { ok: true, count: sheets.length };
+    },
+    [isMestreAuth, userUid],
+  );
 
   const extraSyncTimerRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -771,7 +1356,7 @@ export default function App() {
   useEffect(() => {
     if (!userUid || !isOnline) return;
 
-    const dirtyFichas = extraFichas.filter((f) => f.synchronized && f.last_local_edit);
+    const dirtyFichas = extraFichas.filter((f) => shouldAutoSyncExtraSheet(f));
     if (dirtyFichas.length === 0) return;
 
     if (extraSyncTimerRef.current) clearTimeout(extraSyncTimerRef.current);
@@ -853,38 +1438,92 @@ export default function App() {
   useEffect(() => {
     const flushLocalStorage = () => {
       try {
-        localStorage.setItem("rpgSheetState", JSON.stringify(mainStateLatestRef.current));
+        const guardedMain = protectPlayerPdisOnSave(
+          protectUltimoSuspiroOnSave(
+            protectPlayerLevelOnSave(
+              protectPlayerEpOnSave(
+                mainStateLatestRef.current,
+                authoritativeEpRef.current,
+                isMestreAuth,
+              ),
+              authoritativeLvRef.current,
+              isMestreAuth,
+            ),
+            authoritativeUltimoSuspiroRef.current,
+            isMestreAuth,
+          ),
+          authoritativePdisRef.current,
+          isMestreAuth,
+        );
+        localStorage.setItem("rpgSheetState", JSON.stringify(guardedMain));
         localStorage.setItem("local_extra_fichas", JSON.stringify(extraFichasLatestRef.current));
       } catch (e) {}
     };
     window.addEventListener("beforeunload", flushLocalStorage);
     return () => window.removeEventListener("beforeunload", flushLocalStorage);
-  }, []);
+  }, [isMestreAuth]);
 
   useEffect(() => {
-    mainStateLatestRef.current = mainState;
+    const guardedMain = protectPlayerPdisOnSave(
+      protectUltimoSuspiroOnSave(
+        protectPlayerLevelOnSave(
+          protectPlayerEpOnSave(
+            mainState,
+            authoritativeEpRef.current,
+            isMestreAuth,
+          ),
+          authoritativeLvRef.current,
+          isMestreAuth,
+        ),
+        authoritativeUltimoSuspiroRef.current,
+        isMestreAuth,
+      ),
+      authoritativePdisRef.current,
+      isMestreAuth,
+    );
+    mainStateLatestRef.current = guardedMain;
     if (localSaveTimerRef.current) clearTimeout(localSaveTimerRef.current);
     localSaveTimerRef.current = setTimeout(() => {
       try {
-        localStorage.setItem("rpgSheetState", JSON.stringify(mainState));
+        localStorage.setItem("rpgSheetState", JSON.stringify(guardedMain));
       } catch (e) {}
     }, 250);
 
     if (
-      userUid &&
-      isOnline &&
-      currentPage !== "mestre" &&
-      currentPage !== "ficha_extra"
+      shouldAutoSyncMainSheet({
+        name: guardedMain.name,
+        userUid,
+        isOnline,
+        currentPage,
+        manualOcultistaSync: ocultistaManualSync,
+      })
     ) {
       pendingUpdatesRef.current = true;
       if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
 
       debounceTimerRef.current = setTimeout(() => {
+        const payloadToSync = protectPlayerPdisOnSave(
+          protectUltimoSuspiroOnSave(
+            protectPlayerLevelOnSave(
+              protectPlayerEpOnSave(
+                mainStateLatestRef.current,
+                authoritativeEpRef.current,
+                isMestreAuth,
+              ),
+              authoritativeLvRef.current,
+              isMestreAuth,
+            ),
+            authoritativeUltimoSuspiroRef.current,
+            isMestreAuth,
+          ),
+          authoritativePdisRef.current,
+          isMestreAuth,
+        );
         supabase
           .from("players")
           .upsert({
             id: userUid,
-            data: mainState,
+            data: payloadToSync,
             updated_at: new Date().toISOString(),
           })
           .then(
@@ -905,8 +1544,59 @@ export default function App() {
             },
           );
       }, 1000);
+    } else {
+      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+      pendingUpdatesRef.current = false;
     }
-  }, [mainState, userUid, isOnline, currentPage]);
+  }, [mainState, userUid, isOnline, currentPage, ocultistaManualSync, isMestreAuth]);
+
+  const handleManualSyncOcultista = async (activateAutoAfter = false) => {
+    if (!userUid) {
+      setManualSyncFeedback({
+        type: "error",
+        text: "Identificador de sessão indisponível. Verifique sua conexão.",
+      });
+      return;
+    }
+    setManualSyncFeedback({
+      type: "syncing",
+      text: "Sincronizando ficha Ocultista...",
+    });
+    if (!isOnline) setIsOnline(true);
+    if (activateAutoAfter) setOcultistaManualSync(true);
+
+    try {
+      const guardedData = protectPlayerEpOnSave(
+        mainStateLatestRef.current,
+        authoritativeEpRef.current,
+        isMestreAuth,
+      );
+      const { error } = await supabase.from("players").upsert({
+        id: userUid,
+        data: guardedData,
+        updated_at: new Date().toISOString(),
+      });
+      if (error) {
+        setManualSyncFeedback({
+          type: "error",
+          text: `Erro ao sincronizar: ${error.message}`,
+        });
+        handleSupabaseError(error, "Sincronização Manual Ocultista");
+        return;
+      }
+      setManualSyncFeedback({
+        type: "success",
+        text: activateAutoAfter
+          ? "Sincronização manual ativada e ficha Ocultista sincronizada."
+          : "Ficha Ocultista sincronizada manualmente com sucesso.",
+      });
+    } catch (err: any) {
+      setManualSyncFeedback({
+        type: "error",
+        text: `Falha de rede ao sincronizar: ${err?.message || "Erro desconhecido"}`,
+      });
+    }
+  };
 
   useEffect(() => {
     const initAuth = async () => {
@@ -963,7 +1653,7 @@ export default function App() {
         .from("players")
         .select("data")
         .eq("id", userUid)
-        .single()
+        .maybeSingle()
         .then(
           ({ data, error }) => {
             if (error) {
@@ -971,60 +1661,131 @@ export default function App() {
               return;
             }
             if (data?.data) {
-              setMainState((prev: any) => {
-                const incomingEffects = normalizeStatusEffects(data.data.statusEffects);
-                const prevEffects = normalizeStatusEffects(prev.statusEffects);
-                const effectsChanged =
-                  JSON.stringify(incomingEffects) !== JSON.stringify(prevEffects);
+              const newEp = normalizeEpValue(data.data.ep, authoritativeEpRef.current);
+              authoritativeEpRef.current = newEp;
+              const hasRemoteProfile = isCharacterProfileId(data.data.profile);
+              const incomingProfile = hasRemoteProfile
+                ? normalizeCharacterProfile(data.data.profile)
+                : undefined;
+              const incomingAuthLv = normalizeLevel(
+                data.data.lv ?? authoritativeLvRef.current,
+                data.data.variables,
+                incomingProfile,
+              );
+              authoritativeLvRef.current = incomingAuthLv;
 
-                const incomingPericias = normalizePericias(data.data.pericias);
-                const prevPericias = normalizePericias(prev.pericias);
-                const periciasChanged =
-                  JSON.stringify(incomingPericias) !== JSON.stringify(prevPericias);
+              const incomingUs = normalizeUltimoSuspiroState(
+                data.data.ultimoSuspiro,
+                data.data.hp?.current,
+              );
+              authoritativeUltimoSuspiroRef.current = incomingUs;
 
-                if (pendingUpdatesRef.current) {
-                  return effectsChanged || periciasChanged
-                    ? {
-                        ...prev,
-                        statusEffects: incomingEffects,
-                        pericias: incomingPericias,
-                      }
-                    : prev;
-                }
+              const hasRemotePdis = Array.isArray(data.data.pdis);
+              const incomingPdis = hasRemotePdis
+                ? normalizePdis(data.data.pdis, [])
+                : authoritativePdisRef.current;
+              if (hasRemotePdis) {
+                authoritativePdisRef.current = incomingPdis;
+              }
 
-                const newHp = data.data.hp || prev.hp;
-                const newPe = data.data.pe || prev.pe;
-                const newSm = data.data.sm || prev.sm;
-
-                if (
-                  effectsChanged ||
-                  periciasChanged ||
-                  prev.hp.current !== newHp.current ||
-                  prev.pe.current !== newPe.current ||
-                  (newSm && prev.sm?.current !== newSm.current) ||
-                  prev.hp.max !== newHp.max ||
-                  prev.pe.max !== newPe.max ||
-                  (newSm && prev.sm?.max !== newSm.max)
-                ) {
+              if (!pendingUpdatesRef.current) {
+                setMainState((prev: any) => {
+                  const newHp = data.data.hp;
+                  const newPe = data.data.pe;
+                  const newSm = data.data.sm;
+                  const newStatusEffects = Array.isArray(data.data.statusEffects)
+                    ? data.data.statusEffects
+                    : prev.statusEffects || [];
+                  const statusChanged =
+                    JSON.stringify(prev.statusEffects || []) !==
+                    JSON.stringify(newStatusEffects);
+                  const epChanged = normalizeEpValue(prev.ep, 0) !== newEp;
+                  const nextProfile = incomingProfile ?? normalizeCharacterProfile(prev.profile);
+                  const profileChanged =
+                    Boolean(incomingProfile) &&
+                    normalizeCharacterProfile(prev.profile) !== nextProfile;
+                  const newLv = normalizeLevel(incomingAuthLv, prev.variables, nextProfile);
+                  const lvChanged = normalizeLevel(prev.lv, prev.variables, nextProfile) !== newLv;
+                  const usChanged =
+                    JSON.stringify(prev.ultimoSuspiro || null) !==
+                    JSON.stringify(incomingUs);
+                  const nextPdis = hasRemotePdis
+                    ? incomingPdis
+                    : normalizePdis(prev.pdis, []);
+                  const pdisChanged =
+                    hasRemotePdis &&
+                    JSON.stringify(normalizePdis(prev.pdis, [])) !==
+                      JSON.stringify(nextPdis);
+                  if (
+                    prev.hp.current !== newHp.current ||
+                    prev.pe.current !== newPe.current ||
+                    (newSm && prev.sm?.current !== newSm.current) ||
+                    prev.hp.max !== newHp.max ||
+                    prev.pe.max !== newPe.max ||
+                    (newSm && prev.sm?.max !== newSm.max) ||
+                    statusChanged ||
+                    epChanged ||
+                    lvChanged ||
+                    profileChanged ||
+                    usChanged ||
+                    pdisChanged
+                  ) {
+                    return {
+                      ...prev,
+                      hp: newHp,
+                      pe: newPe,
+                      sm: newSm || prev.sm,
+                      ep: newEp,
+                      lv: newLv,
+                      profile: nextProfile,
+                      statusEffects: newStatusEffects,
+                      ultimoSuspiro: incomingUs,
+                      pdis: nextPdis,
+                    };
+                  }
+                  return prev;
+                });
+              } else {
+                setMainState((prev: any) => {
+                  const activeProf = normalizeCharacterProfile(prev.profile);
+                  const nextLv = normalizeLevel(incomingAuthLv, prev.variables, activeProf);
+                  const epDiff = normalizeEpValue(prev.ep, 0) !== newEp;
+                  const lvDiff = normalizeLevel(prev.lv, prev.variables, activeProf) !== nextLv;
+                  const usDiff =
+                    JSON.stringify(prev.ultimoSuspiro || null) !==
+                    JSON.stringify(incomingUs);
+                  const nextPdis = hasRemotePdis
+                    ? incomingPdis
+                    : normalizePdis(prev.pdis, []);
+                  const pdisDiff =
+                    hasRemotePdis &&
+                    JSON.stringify(normalizePdis(prev.pdis, [])) !==
+                      JSON.stringify(nextPdis);
+                  if (!epDiff && !lvDiff && !usDiff && !pdisDiff) return prev;
                   return {
                     ...prev,
-                    hp: newHp,
-                    pe: newPe,
-                    sm: newSm || prev.sm,
-                    statusEffects: incomingEffects,
-                    pericias: incomingPericias,
+                    ep: newEp,
+                    lv: nextLv,
+                    ultimoSuspiro: incomingUs,
+                    pdis: nextPdis,
+                    hp:
+                      incomingUs.status === "dead"
+                        ? { ...prev.hp, current: 0 }
+                        : prev.hp,
                   };
-                }
-                return prev;
-              });
+                });
+              }
             }
           },
           (err) => console.warn("Fetch own state failed:", err.message),
         );
     };
 
-    fetchOwnState();
-    const fallbackInterval = setInterval(fetchOwnState, 15000);
+    const poller = createVisibilityPoller(fetchOwnState, {
+      intervalMs: 45000,
+      minWakeGapMs: 2000,
+      runImmediately: true,
+    });
 
     const channel = supabase
       .channel(`player_changes_${userUid}`)
@@ -1038,46 +1799,119 @@ export default function App() {
         },
         (payload) => {
           if (payload.new && payload.new.data) {
-            setMainState((prev: any) => {
-              const incomingData = payload.new.data;
-              const newHp = incomingData.hp || prev.hp;
-              const newPe = incomingData.pe || prev.pe;
-              const newSm = incomingData.sm || prev.sm;
-              const incomingEffects = normalizeStatusEffects(incomingData.statusEffects);
-              const prevEffects = normalizeStatusEffects(prev.statusEffects);
-              const effectsChanged =
-                JSON.stringify(incomingEffects) !== JSON.stringify(prevEffects);
+            const newEp = normalizeEpValue(payload.new.data.ep, authoritativeEpRef.current);
+            authoritativeEpRef.current = newEp;
+            const hasRemoteProfile = isCharacterProfileId(payload.new.data.profile);
+            const incomingProfile = hasRemoteProfile
+              ? normalizeCharacterProfile(payload.new.data.profile)
+              : undefined;
+            const incomingAuthLv = normalizeLevel(
+              payload.new.data.lv ?? authoritativeLvRef.current,
+              payload.new.data.variables,
+              incomingProfile,
+            );
+            authoritativeLvRef.current = incomingAuthLv;
+            const incomingUs = normalizeUltimoSuspiroState(
+              payload.new.data.ultimoSuspiro,
+              payload.new.data.hp?.current,
+            );
+            authoritativeUltimoSuspiroRef.current = incomingUs;
 
-              const incomingPericias = normalizePericias(incomingData.pericias);
-              const prevPericias = normalizePericias(prev.pericias);
-              const periciasChanged =
-                JSON.stringify(incomingPericias) !== JSON.stringify(prevPericias);
+            const hasRemotePdis = Array.isArray(payload.new.data.pdis);
+            const incomingPdis = hasRemotePdis
+              ? normalizePdis(payload.new.data.pdis, [])
+              : authoritativePdisRef.current;
+            if (hasRemotePdis) {
+              authoritativePdisRef.current = incomingPdis;
+            }
 
-              if (pendingUpdatesRef.current && !effectsChanged && !periciasChanged) {
+            if (!pendingUpdatesRef.current) {
+              setMainState((prev: any) => {
+                const newHp = payload.new.data.hp;
+                const newPe = payload.new.data.pe;
+                const newSm = payload.new.data.sm;
+                const newStatusEffects = Array.isArray(payload.new.data.statusEffects)
+                  ? payload.new.data.statusEffects
+                  : prev.statusEffects || [];
+                const statusChanged =
+                  JSON.stringify(prev.statusEffects || []) !==
+                  JSON.stringify(newStatusEffects);
+                const epChanged = normalizeEpValue(prev.ep, 0) !== newEp;
+                const nextProfile = incomingProfile ?? normalizeCharacterProfile(prev.profile);
+                const profileChanged =
+                  Boolean(incomingProfile) &&
+                  normalizeCharacterProfile(prev.profile) !== nextProfile;
+                const newLv = normalizeLevel(incomingAuthLv, prev.variables, nextProfile);
+                const lvChanged = normalizeLevel(prev.lv, prev.variables, nextProfile) !== newLv;
+                const usChanged =
+                  JSON.stringify(prev.ultimoSuspiro || null) !==
+                  JSON.stringify(incomingUs);
+                const nextPdis = hasRemotePdis
+                  ? incomingPdis
+                  : normalizePdis(prev.pdis, []);
+                const pdisChanged =
+                  hasRemotePdis &&
+                  JSON.stringify(normalizePdis(prev.pdis, [])) !==
+                    JSON.stringify(nextPdis);
+                if (
+                  prev.hp.current !== newHp.current ||
+                  prev.pe.current !== newPe.current ||
+                  (newSm && prev.sm?.current !== newSm.current) ||
+                  prev.hp.max !== newHp.max ||
+                  prev.pe.max !== newPe.max ||
+                  (newSm && prev.sm?.max !== newSm.max) ||
+                  statusChanged ||
+                  epChanged ||
+                  lvChanged ||
+                  profileChanged ||
+                  usChanged ||
+                  pdisChanged
+                ) {
+                  return {
+                    ...prev,
+                    hp: newHp,
+                    pe: newPe,
+                    sm: newSm || prev.sm,
+                    ep: newEp,
+                    lv: newLv,
+                    profile: nextProfile,
+                    statusEffects: newStatusEffects,
+                    ultimoSuspiro: incomingUs,
+                    pdis: nextPdis,
+                  };
+                }
                 return prev;
-              }
-
-              if (
-                effectsChanged ||
-                periciasChanged ||
-                prev.hp.current !== newHp.current ||
-                prev.pe.current !== newPe.current ||
-                (newSm && prev.sm?.current !== newSm.current) ||
-                prev.hp.max !== newHp.max ||
-                prev.pe.max !== newPe.max ||
-                (newSm && prev.sm?.max !== newSm.max)
-              ) {
+              });
+            } else {
+              setMainState((prev: any) => {
+                const activeProf = normalizeCharacterProfile(prev.profile);
+                const nextLv = normalizeLevel(incomingAuthLv, prev.variables, activeProf);
+                const epDiff = normalizeEpValue(prev.ep, 0) !== newEp;
+                const lvDiff = normalizeLevel(prev.lv, prev.variables, activeProf) !== nextLv;
+                const usDiff =
+                  JSON.stringify(prev.ultimoSuspiro || null) !==
+                  JSON.stringify(incomingUs);
+                const nextPdis = hasRemotePdis
+                  ? incomingPdis
+                  : normalizePdis(prev.pdis, []);
+                const pdisDiff =
+                  hasRemotePdis &&
+                  JSON.stringify(normalizePdis(prev.pdis, [])) !==
+                    JSON.stringify(nextPdis);
+                if (!epDiff && !lvDiff && !usDiff && !pdisDiff) return prev;
                 return {
                   ...prev,
-                  hp: newHp,
-                  pe: newPe,
-                  sm: newSm || prev.sm,
-                  statusEffects: incomingEffects,
-                  pericias: incomingPericias,
+                  ep: newEp,
+                  lv: nextLv,
+                  ultimoSuspiro: incomingUs,
+                  pdis: nextPdis,
+                  hp:
+                    incomingUs.status === "dead"
+                      ? { ...prev.hp, current: 0 }
+                      : prev.hp,
                 };
-              }
-              return prev;
-            });
+              });
+            }
           }
         },
       )
@@ -1105,7 +1939,7 @@ export default function App() {
       .subscribe();
 
     return () => {
-      clearInterval(fallbackInterval);
+      poller.stop();
       supabase.removeChannel(channel);
     };
   }, [userUid, currentPage]);
@@ -1114,57 +1948,63 @@ export default function App() {
     const fetchMasterState = () => {
       supabase
         .from("players")
-        .select("data")
-        .eq("id", "MASTER_STATE")
-        .single()
+        .select("id, data")
+        .in("id", ["MASTER_STATE", "TABLETOP_GRID", SCENE_BACKGROUND_RECORD_ID])
         .then(
           ({ data, error }) => {
             if (error) {
-              console.warn("Error fetching master state:", error.message);
+              console.warn("Error fetching master global state:", error.message);
               return;
             }
-            if (data?.data?.modeConfig) {
-              const enforcedRlConfig: GameModeConfig = {
-                globalMode: "rl",
-                playerModes: {},
-              };
-              setGameModeConfig((prev: any) => {
-                if (JSON.stringify(prev) !== JSON.stringify(enforcedRlConfig)) {
-                  try {
-                    localStorage.setItem("demologia_game_mode_config", JSON.stringify(enforcedRlConfig));
-                  } catch {}
-                  return enforcedRlConfig;
+            if (!Array.isArray(data)) return;
+            for (const row of data) {
+              if (row.id === "MASTER_STATE" && row.data?.modeConfig) {
+                const enforcedRlConfig: GameModeConfig = {
+                  globalMode: "rl",
+                  playerModes: {},
+                };
+                setGameModeConfig((prev: any) => {
+                  if (JSON.stringify(prev) !== JSON.stringify(enforcedRlConfig)) {
+                    try {
+                      localStorage.setItem(
+                        "demologia_game_mode_config",
+                        JSON.stringify(enforcedRlConfig),
+                      );
+                    } catch {}
+                    return enforcedRlConfig;
+                  }
+                  return prev;
+                });
+              } else if (row.id === "TABLETOP_GRID" && row.data) {
+                setGlobalGridState((prev: any) => {
+                  if (JSON.stringify(prev) !== JSON.stringify(row.data)) {
+                    return row.data;
+                  }
+                  return prev;
+                });
+              } else if (
+                row.id === SCENE_BACKGROUND_RECORD_ID &&
+                row.data?.sceneBackground
+              ) {
+                const incomingBg = normalizeSceneBackgroundPayload(
+                  row.data.sceneBackground,
+                );
+                if (incomingBg) {
+                  applySceneBackgroundLocally(incomingBg);
                 }
-                return prev;
-              });
+              }
             }
           },
           (err) =>
-            console.warn("Fetch master state request failed:", err.message),
-        );
-
-      supabase
-        .from("players")
-        .select("data")
-        .eq("id", "TABLETOP_GRID")
-        .single()
-        .then(
-          ({ data, error }) => {
-            if (!error && data?.data) {
-              setGlobalGridState((prev: any) => {
-                if (JSON.stringify(prev) !== JSON.stringify(data.data))
-                  return data.data;
-                return prev;
-              });
-            }
-          },
-          (err) =>
-            console.warn("Fetch tabletop grid request failed:", err.message),
+            console.warn("Fetch master global state request failed:", err.message),
         );
     };
 
-    fetchMasterState();
-    const fallbackInterval = setInterval(fetchMasterState, 15000);
+    const poller = createVisibilityPoller(fetchMasterState, {
+      intervalMs: 45000,
+      minWakeGapMs: 2000,
+      runImmediately: true,
+    });
 
     const channel = supabase
       .channel("global_state_updates", {
@@ -1172,10 +2012,15 @@ export default function App() {
       })
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "players" },
+        {
+          event: "*",
+          schema: "public",
+          table: "players",
+          filter: "id=eq.MASTER_STATE",
+        },
         (payload) => {
           const newRecord = payload.new as any;
-          if (newRecord?.id === "MASTER_STATE" && newRecord?.data?.modeConfig) {
+          if (newRecord?.data?.modeConfig) {
             const enforcedRlConfig: GameModeConfig = {
               globalMode: "rl",
               playerModes: {},
@@ -1190,7 +2035,19 @@ export default function App() {
               return prev;
             });
           }
-          if (newRecord?.id === "TABLETOP_GRID" && newRecord?.data) {
+        },
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "players",
+          filter: "id=eq.TABLETOP_GRID",
+        },
+        (payload) => {
+          const newRecord = payload.new as any;
+          if (newRecord?.data) {
             setGlobalGridState((prev: any) => {
               if (JSON.stringify(prev) !== JSON.stringify(newRecord.data))
                 return newRecord.data;
@@ -1199,8 +2056,28 @@ export default function App() {
           }
         },
       )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "players",
+          filter: `id=eq.${SCENE_BACKGROUND_RECORD_ID}`,
+        },
+        (payload) => {
+          const newRecord = payload.new as any;
+          if (newRecord?.data?.sceneBackground) {
+            const incomingBg = normalizeSceneBackgroundPayload(
+              newRecord.data.sceneBackground,
+            );
+            if (incomingBg) {
+              applySceneBackgroundLocally(incomingBg);
+            }
+          }
+        },
+      )
       .on("broadcast", { event: "mode_update" }, ({ payload }) => {
-        if (payload) {
+        if (isValidModeConfigPayload(payload)) {
           const enforcedRlConfig: GameModeConfig = {
             globalMode: "rl",
             playerModes: {},
@@ -1217,7 +2094,7 @@ export default function App() {
         }
       })
       .on("broadcast", { event: "grid_broadcast" }, ({ payload }) => {
-        if (payload) {
+        if (payload && typeof payload === "object" && !Array.isArray(payload)) {
           setGlobalGridState((prev: any) => {
             if (JSON.stringify(prev) !== JSON.stringify(payload))
               return payload;
@@ -1226,29 +2103,242 @@ export default function App() {
         }
       })
       .on("broadcast", { event: "status_effects_update" }, ({ payload }) => {
-        if (payload && payload.playerId && payload.playerId === userUidRef.current) {
-          const incomingEffects = normalizeStatusEffects(payload.statusEffects);
+        if (!isValidTargetBroadcastPayload(payload)) return;
+        const incomingEffects: StatusEffect[] = Array.isArray(payload.statusEffects)
+          ? payload.statusEffects
+          : [];
+        if (payload.playerId === userUidRef.current) {
           setMainState((prev: any) => ({
             ...prev,
             statusEffects: incomingEffects,
           }));
+        } else if (String(payload.playerId).startsWith("EXTRA_FICHA_")) {
+          const sheetId = String(payload.playerId).replace("EXTRA_FICHA_", "");
+          setExtraFichas((prev) =>
+            prev.map((f) =>
+              f.id === sheetId ? { ...f, statusEffects: incomingEffects } : f
+            )
+          );
         }
       })
-      .on("broadcast", { event: "pericias_update" }, ({ payload }) => {
-        if (payload && payload.playerId && payload.playerId === userUidRef.current) {
-          const incomingPericias = normalizePericias(payload.pericias);
+      .on("broadcast", { event: "pdis_update" }, ({ payload }) => {
+        if (!isValidTargetBroadcastPayload(payload)) return;
+        const incomingPdis = normalizePdis(payload.pdis, []);
+        if (payload.playerId === userUidRef.current) {
+          authoritativePdisRef.current = incomingPdis;
           setMainState((prev: any) => ({
             ...prev,
-            pericias: incomingPericias,
+            pdis: incomingPdis,
           }));
+        } else if (String(payload.playerId).startsWith("EXTRA_FICHA_")) {
+          const sheetId = String(payload.playerId).replace("EXTRA_FICHA_", "");
+          setExtraFichas((prev) =>
+            prev.map((f) =>
+              f.id === sheetId ? { ...f, pdis: incomingPdis } : f
+            )
+          );
         }
+        setPlayers((current) =>
+          current.map((pl) =>
+            pl.id === payload.playerId ? { ...pl, pdis: incomingPdis } : pl
+          )
+        );
+      })
+      .on("broadcast", { event: "ep_update" }, ({ payload }) => {
+        if (!isValidTargetBroadcastPayload(payload)) return;
+        const incomingEp = normalizeEpValue(payload.ep, 0);
+        if (payload.playerId === userUidRef.current) {
+          authoritativeEpRef.current = incomingEp;
+          setMainState((prev: any) =>
+            normalizeEpValue(prev.ep, 0) !== incomingEp
+              ? { ...prev, ep: incomingEp }
+              : prev
+          );
+        } else if (String(payload.playerId).startsWith("EXTRA_FICHA_")) {
+          const sheetId = String(payload.playerId).replace("EXTRA_FICHA_", "");
+          setExtraFichas((prev) =>
+            prev.map((f) =>
+              f.id === sheetId ? { ...f, ep: incomingEp } : f
+            )
+          );
+        }
+      })
+      .on("broadcast", { event: "lv_update" }, ({ payload }) => {
+        if (!isValidTargetBroadcastPayload(payload)) return;
+        if (payload.playerId === userUidRef.current) {
+          setMainState((prev: any) => {
+            const prof = normalizeCharacterProfile(prev?.profile);
+            const incomingLv = normalizeLevel(payload.lv, prev?.variables, prof);
+            authoritativeLvRef.current = incomingLv;
+            return normalizeLevel(prev?.lv, prev?.variables, prof) !== incomingLv
+              ? { ...prev, lv: incomingLv }
+              : prev;
+          });
+        } else if (String(payload.playerId).startsWith("EXTRA_FICHA_")) {
+          const sheetId = String(payload.playerId).replace("EXTRA_FICHA_", "");
+          setExtraFichas((prev) =>
+            prev.map((f) =>
+              f.id === sheetId
+                ? {
+                    ...f,
+                    lv: normalizeLevel(
+                      payload.lv,
+                      f.variables,
+                      normalizeCharacterProfile(f.profile),
+                    ),
+                  }
+                : f
+            )
+          );
+        }
+      })
+      .on("broadcast", { event: "profile_update" }, ({ payload }) => {
+        if (!isValidTargetBroadcastPayload(payload)) return;
+        const incomingProfile = normalizeCharacterProfile(payload.profile);
+        if (payload.playerId === userUidRef.current) {
+          setMainState((prev: any) =>
+            normalizeCharacterProfile(prev?.profile) !== incomingProfile
+              ? { ...prev, profile: incomingProfile }
+              : prev,
+          );
+        } else if (String(payload.playerId).startsWith("EXTRA_FICHA_")) {
+          const sheetId = String(payload.playerId).replace("EXTRA_FICHA_", "");
+          setExtraFichas((prev) =>
+            prev.map((f) =>
+              f.id === sheetId ? { ...f, profile: incomingProfile } : f,
+            ),
+          );
+        }
+        setPlayers((current) =>
+          current.map((pl) =>
+            pl.id === payload.playerId ? { ...pl, profile: incomingProfile } : pl,
+          ),
+        );
+      })
+      .on("broadcast", { event: "ultimo_suspiro_event" }, ({ payload }) => {
+        if (!payload || typeof payload !== "object") return;
+        const eventId = typeof payload.eventId === "string" ? payload.eventId : "";
+        if (eventId && seenUltimoSuspiroEventsRef.current.has(eventId)) return;
+        if (eventId) {
+          seenUltimoSuspiroEventsRef.current.add(eventId);
+          if (seenUltimoSuspiroEventsRef.current.size > 60) {
+            const first = seenUltimoSuspiroEventsRef.current.values().next().value;
+            if (first) seenUltimoSuspiroEventsRef.current.delete(first);
+          }
+        }
+
+        const targetId = typeof payload.playerId === "string" ? payload.playerId : "";
+        const incomingUs = payload.ultimoSuspiro
+          ? normalizeUltimoSuspiroState(payload.ultimoSuspiro, payload.hpCurrent)
+          : undefined;
+        const incomingHp =
+          typeof payload.hpCurrent === "number" && Number.isFinite(payload.hpCurrent)
+            ? Math.max(0, Math.trunc(payload.hpCurrent))
+            : undefined;
+
+        if (incomingUs && targetId) {
+          if (targetId === userUidRef.current) {
+            authoritativeUltimoSuspiroRef.current = incomingUs;
+            setMainState((prev: any) => ({
+              ...prev,
+              ultimoSuspiro: incomingUs,
+              hp:
+                incomingHp !== undefined
+                  ? { ...prev.hp, current: incomingHp }
+                  : prev.hp,
+            }));
+          } else if (targetId.startsWith("EXTRA_FICHA_")) {
+            const sheetId = targetId.replace("EXTRA_FICHA_", "");
+            setExtraFichas((prev) =>
+              prev.map((f) =>
+                f.id === sheetId
+                  ? {
+                      ...f,
+                      ultimoSuspiro: incomingUs,
+                      hp:
+                        incomingHp !== undefined
+                          ? { ...f.hp, current: incomingHp }
+                          : f.hp,
+                    }
+                  : f,
+              ),
+            );
+          } else {
+            setPlayers((current) =>
+              current.map((pl) =>
+                pl.id === targetId
+                  ? {
+                      ...pl,
+                      ultimoSuspiro: incomingUs,
+                      hp:
+                        incomingHp !== undefined
+                          ? { ...pl.hp, current: incomingHp }
+                          : pl.hp,
+                    }
+                  : pl,
+              ),
+            );
+          }
+        }
+
+        const events: UltimoSuspiroEventType[] = Array.isArray(payload.events)
+          ? payload.events
+          : [];
+        if (events.length > 0) {
+          const headlineEvent = events[events.length - 1];
+          const notif = formatUltimoSuspiroNotification(
+            headlineEvent,
+            typeof payload.characterName === "string" ? payload.characterName : "Personagem",
+            {
+              failures: incomingUs?.failures,
+              healedHp: typeof payload.healedHp === "number" ? payload.healedHp : undefined,
+              roll: payload.roll,
+            },
+          );
+          setRollToast({
+            id: Date.now(),
+            kind: "ultimo_suspiro",
+            formula: notif.title,
+            result: notif.badgeText,
+            details: notif.message,
+            eventSeverity: notif.severity,
+          });
+        }
+      })
+      .on("broadcast", { event: "turn_notify" }, ({ payload }) => {
+        if (!payload || typeof payload !== "object") return;
+        const targetId =
+          typeof payload.targetPlayerId === "string" ? payload.targetPlayerId : "";
+        if (!targetId || targetId !== userUidRef.current) return;
+        const roundNum = typeof payload.round === "number" ? payload.round : 1;
+        const charName =
+          typeof payload.characterName === "string" && payload.characterName.trim()
+            ? payload.characterName.trim()
+            : "Seu Personagem";
+        setRollToast({
+          id: Date.now(),
+          formula: `RODADA ${roundNum}`,
+          result: "SUA VEZ",
+          details: `${charName}: é o seu turno na iniciativa.`,
+          critical: "crit",
+        });
+      })
+      .on("broadcast", { event: "scene_fade" }, ({ payload }) => {
+        const cue = normalizeSceneFadeCuePayload(payload);
+        if (!cue) return;
+        runLocalScreenFadeOverlay(cue);
+      })
+      .on("broadcast", { event: "scene_background" }, ({ payload }) => {
+        const incomingBg = normalizeSceneBackgroundPayload(payload);
+        if (!incomingBg) return;
+        applySceneBackgroundLocally(incomingBg);
       })
       .subscribe();
 
     globalChannelRef.current = channel;
 
     return () => {
-      clearInterval(fallbackInterval);
+      poller.stop();
       supabase.removeChannel(channel);
     };
   }, []);
@@ -1268,11 +2358,19 @@ export default function App() {
           }
           if (!error && data) {
             setExtraFichas((prev) => {
-              let updated = [...prev];
+              let changed = false;
+              let updated = prev;
               data.forEach((row) => {
                 const sheetId = row.id.replace("EXTRA_FICHA_", "");
+                const sheetProfile = normalizeCharacterProfile(row.data?.profile);
                 const sheetData = {
                   ...row.data,
+                  profile: sheetProfile,
+                  lv: normalizeLevel(
+                    row.data?.lv,
+                    row.data?.variables,
+                    isCharacterProfileId(row.data?.profile) ? sheetProfile : undefined,
+                  ),
                   id: sheetId,
                   synchronized: true,
                 };
@@ -1280,20 +2378,31 @@ export default function App() {
                 if (idx >= 0) {
                   if (updated[idx].last_local_edit) return;
                   if (JSON.stringify(updated[idx]) !== JSON.stringify(sheetData)) {
+                    if (!changed) {
+                      updated = [...updated];
+                      changed = true;
+                    }
                     updated[idx] = sheetData;
                   }
                 } else {
+                  if (!changed) {
+                    updated = [...updated];
+                    changed = true;
+                  }
                   updated.push(sheetData);
                 }
               });
-              return updated;
+              return changed ? updated : prev;
             });
           }
         });
     };
 
-    fetchExtraFichasGlobal();
-    const fallbackInterval = setInterval(fetchExtraFichasGlobal, 15000);
+    const poller = createVisibilityPoller(fetchExtraFichasGlobal, {
+      intervalMs: 45000,
+      minWakeGapMs: 2000,
+      runImmediately: true,
+    });
 
     const channel = supabase
       .channel("global_extra_fichas_channel")
@@ -1311,8 +2420,15 @@ export default function App() {
             } else if (newRec && newRec.data) {
               setExtraFichas((prev) => {
                 const existingIndex = prev.findIndex((f) => f.id === sheetId);
+                const sheetProfile = normalizeCharacterProfile(newRec.data?.profile);
                 const sheetData = {
                   ...newRec.data,
+                  profile: sheetProfile,
+                  lv: normalizeLevel(
+                    newRec.data?.lv,
+                    newRec.data?.variables,
+                    isCharacterProfileId(newRec.data?.profile) ? sheetProfile : undefined,
+                  ),
                   id: sheetId,
                   synchronized: true,
                 };
@@ -1334,47 +2450,35 @@ export default function App() {
       .subscribe();
 
     return () => {
-      clearInterval(fallbackInterval);
+      poller.stop();
       supabase.removeChannel(channel);
     };
   }, [userUid, isOnline]);
 
   useEffect(() => {
     if ((currentPage === "mestre" || isMestreAuth) && userUid) {
-      const isSystemRecordId = (id?: string) => {
-        if (!id) return true;
-        return (
-          id.startsWith("OST_FILE_") ||
-          id.startsWith("OST_STATE_") ||
-          id.startsWith("OST_TRACKS_") ||
-          id.startsWith("EXTRA_FICHA_") ||
-          id.startsWith("CHAT_") ||
-          id.startsWith("HANDOUTS_INDIV_") ||
-          id === "MASTER_STATE" ||
-          id === "MASTER_EVENTS" ||
-          id === "TABLETOP_GRID" ||
-          id === "CADERNO_CAMPO_SHARED" ||
-          id === "HANDOUTS_MASTER" ||
-          id === "HANDOUTS_SHARED"
-        );
-      };
-
       const fetchPlayersList = () => {
         supabase
           .from("players")
           .select("id, data")
           .not("id", "like", "OST_FILE_%")
-          .not("id", "like", "OST_STATE_%")
-          .not("id", "like", "OST_TRACKS_%")
           .not("id", "like", "EXTRA_FICHA_%")
-          .not("id", "like", "CHAT_%")
           .not("id", "like", "HANDOUTS_INDIV_%")
+          .not("id", "like", "MINIGAME_%")
+          .not("id", "like", "MASTER_PUSH_%")
+          .not("id", "like", "CHAT_%")
           .not("id", "eq", "MASTER_STATE")
           .not("id", "eq", "MASTER_EVENTS")
-          .not("id", "eq", "TABLETOP_GRID")
-          .not("id", "eq", "CADERNO_CAMPO_SHARED")
           .not("id", "eq", "HANDOUTS_MASTER")
           .not("id", "eq", "HANDOUTS_SHARED")
+          .not("id", "eq", "TABLETOP_GRID")
+          .not("id", "eq", "CADERNO_CAMPO_SHARED")
+          .not("id", "eq", "MASTER_LIBRARY")
+          .not("id", "eq", SCENE_BACKGROUND_RECORD_ID)
+          .not("id", "like", "SOUNDBOARD_%")
+          .not("id", "like", "MASTER_NOTE_%")
+          .not("id", "like", "CREATURE_%")
+          .not("id", "like", "TABLETOP_THEME_%")
           .then(
             ({ data, error }) => {
               if (error) {
@@ -1387,19 +2491,32 @@ export default function App() {
                 ) {
                   console.warn("Error fetching players (connection):", msg);
                 } else {
-                  console.warn("Error fetching players:", msg);
+                  console.error("Error fetching players:", msg);
                 }
                 handleSupabaseError(error, "Buscar Lista de Jogadores");
               } else if (data) {
                 setPlayers((current) => {
                   const mapped = data
                     .filter((d) => !isSystemRecordId(d.id))
-                    .map((d) => ({
-                      id: d.id,
-                      ...(d.data || {}),
-                    }));
-                  if (JSON.stringify(current) !== JSON.stringify(mapped))
+                    .map((d) => {
+                      const prof = normalizeCharacterProfile(d.data?.profile);
+                      return {
+                        id: d.id,
+                        ...(d.data || {}),
+                        profile: prof,
+                        lv: normalizeLevel(
+                          d.data?.lv,
+                          d.data?.variables,
+                          isCharacterProfileId(d.data?.profile) ? prof : undefined,
+                        ),
+                      };
+                    });
+                  if (
+                    buildPlayersRevisionSignature(current) !==
+                    buildPlayersRevisionSignature(mapped)
+                  ) {
                     return mapped;
+                  }
                   return current;
                 });
               }
@@ -1408,10 +2525,11 @@ export default function App() {
           );
       };
 
-      fetchPlayersList();
-      const fallbackInterval = setInterval(() => {
-        fetchPlayersList();
-      }, 15000);
+      const poller = createVisibilityPoller(fetchPlayersList, {
+        intervalMs: 45000,
+        minWakeGapMs: 2000,
+        runImmediately: true,
+      });
 
       const channel = supabase
         .channel("players_list_channel")
@@ -1423,7 +2541,7 @@ export default function App() {
             const oldRec = payload.old as any;
             const eventId = newRec?.id || oldRec?.id;
 
-            if (isSystemRecordId(eventId)) {
+            if (!eventId || isSystemRecordId(eventId)) {
               return;
             }
 
@@ -1433,7 +2551,17 @@ export default function App() {
                 return existing.filter((p) => p.id !== oldRec?.id);
               }
               if (!newRec?.id) return existing;
-              const formatted = { id: newRec.id, ...(newRec.data || {}) };
+              const prof = normalizeCharacterProfile(newRec.data?.profile);
+              const formatted = {
+                id: newRec.id,
+                ...(newRec.data || {}),
+                profile: prof,
+                lv: normalizeLevel(
+                  newRec.data?.lv,
+                  newRec.data?.variables,
+                  isCharacterProfileId(newRec.data?.profile) ? prof : undefined,
+                ),
+              };
               const index = existing.findIndex((p) => p.id === newRec.id);
               if (index >= 0) existing[index] = formatted;
               else existing.push(formatted);
@@ -1444,116 +2572,27 @@ export default function App() {
         .subscribe();
 
       return () => {
-        clearInterval(fallbackInterval);
+        poller.stop();
         supabase.removeChannel(channel);
       };
     }
   }, [currentPage, isMestreAuth, userUid]);
 
-  // Sistema de Handouts sincronizado com Supabase
-  const {
-    handouts,
-    folders: handoutFolders,
-    notification: handoutNotification,
-    setNotification: setHandoutNotification,
-    unreadCount: unreadHandoutsCount,
-    markAllHandoutsSeen,
-    handleSaveHandout,
-    handleDeleteHandout,
-    handleToggleRevealSecret,
-    handleQuickChangeVisibility,
-    handleCreateFolder,
-    handleDeleteFolder,
-  } = useHandoutsSync({
-    supabase,
-    userUid,
-    isMestreAuth,
-    isOnline,
-    players,
-  });
-
-  useEffect(() => {
-    if (
-      currentPage === "handouts" ||
-      (currentPage === "mestre" && mestreTab === "handouts")
-    ) {
-      markAllHandoutsSeen();
-    }
-  }, [currentPage, mestreTab, markAllHandoutsSeen]);
-
   const vibrate = (ms: number | number[] = 50) => {
+    if (!playerSettings.hapticsEnabled) return;
     if (navigator.vibrate) navigator.vibrate(ms as any);
   };
 
   const parseAndRoll = (
     formula: string,
-    customVars?: Record<string, number>,
+    customVars?: Record<string, number | string>,
   ) => {
-    if (!formula) return null;
-    let logDetails: string[] = [];
-    let stringToEval = formula.toUpperCase();
-
-    // Sort to match longer variables first (e.g. VARIABLE before VAR)
     const varsToUse = customVars || state.variables;
-    const activePericiasList = normalizePericias(state.pericias).filter((p) => p.active);
-    const buildStatFormulaWithPericias = (statKey: string, baseVal: any) => {
-      const upper = statKey.trim().toUpperCase();
-      if (upper !== "FS" && upper !== "MT") return String(baseVal);
-      const parts: string[] = [String(baseVal)];
-      activePericiasList.forEach((per) => {
-        const buff = upper === "FS" ? per.fsBuff : per.mtBuff;
-        const debuff = upper === "FS" ? per.fsDebuff : per.mtDebuff;
-        if (buff) parts.push(`+${buff}`);
-        if (debuff) parts.push(`-${debuff}`);
-      });
-      return parts.length > 1 ? `(${parts.join("")})` : parts[0];
-    };
-
-    const sortedVars = Object.entries(varsToUse).sort(
-      (a, b) => b[0].length - a[0].length,
-    );
-    sortedVars.forEach(([key, value]) => {
-      const regex = new RegExp(`\\b${key}\\b`, "g");
-      if (regex.test(stringToEval)) {
-        const expanded = buildStatFormulaWithPericias(key, value);
-        logDetails.push(`${key}(${expanded.toUpperCase()})`);
-        stringToEval = stringToEval.replace(regex, expanded.toUpperCase());
-      }
-    });
-
-    const diceRegex = /(\d+)D(\d+)/g;
-    stringToEval = stringToEval.replace(diceRegex, (match, count, sides) => {
-      let sum = 0;
-      let rolls = [];
-      for (let i = 0; i < parseInt(count); i++) {
-        let r = Math.floor(Math.random() * parseInt(sides)) + 1;
-        sum += r;
-        rolls.push(r);
-      }
-      logDetails.push(`${match}[${rolls.join(",")}]`);
-      return String(sum);
-    });
-
-    try {
-      let safeMath = stringToEval.replace(/[^0-9+\-*/(). ]/g, "");
-      if (safeMath.trim() === "") return null;
-      // Add implicit multiplication for parenthesis like 2(3+4) -> 2*(3+4)
-      safeMath = safeMath
-        .replace(/\)(?=\d|\()/g, ")*")
-        .replace(/(\d)(?=\()/g, "$1*");
-      // eslint-disable-next-line
-      const result = new Function("return " + safeMath)();
-      return {
-        result: Math.floor(result),
-        details: logDetails.length > 0 ? logDetails.join(" | ") : "Valor fixo",
-        formula,
-      };
-    } catch {
-      return null;
-    }
+    return evaluateDiceFormula(formula, varsToUse, Math.random, state.pdis);
   };
 
   const triggerShake = () => {
+    if (!playerSettings.screenShakeEnabled) return;
     setIsShaking(false);
     setTimeout(() => setIsShaking(true), 10);
   };
@@ -1565,21 +2604,256 @@ export default function App() {
     }));
   };
 
-  const executeRoll = (formulaToRoll: string, label?: string) => {
-    vibrate(50);
-    const trimmed = formulaToRoll.trim();
-    if (!trimmed) return;
-    const normalized = trimmed.replace(/(^|[^0-9])d(\d+)/gi, "$11d$2");
-    const roll = parseAndRoll(normalized);
-    if (roll) {
-      let critical: "crit" | "fumble" | "normal" = "normal";
-      const upper = normalized.toUpperCase();
-      if (upper.includes("1D20") && roll.details.includes("1D20")) {
-        if (roll.details.includes("[20]")) critical = "crit";
-        else if (roll.details.includes("[1]")) critical = "fumble";
+  const emitUltimoSuspiroEvents = (params: {
+    targetPlayerId?: string;
+    characterName: string;
+    ultimoSuspiro: UltimoSuspiroState;
+    nextHp: number;
+    events: UltimoSuspiroEventType[];
+    roll?: UltimoSuspiroRollSummary;
+    healedHp?: number;
+    logToActiveHistory?: boolean;
+  }) => {
+    if (!params.events || params.events.length === 0) return;
+
+    const eventId = `us_evt_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    seenUltimoSuspiroEventsRef.current.add(eventId);
+    if (seenUltimoSuspiroEventsRef.current.size > 60) {
+      const first = seenUltimoSuspiroEventsRef.current.values().next().value;
+      if (first) seenUltimoSuspiroEventsRef.current.delete(first);
+    }
+
+    const headlineEvent = params.events[params.events.length - 1];
+    const headlineNotif = formatUltimoSuspiroNotification(
+      headlineEvent,
+      params.characterName,
+      {
+        failures: params.ultimoSuspiro.failures,
+        healedHp: params.healedHp,
+        roll: params.roll,
+      },
+    );
+
+    setRollToast({
+      id: Date.now(),
+      kind: "ultimo_suspiro",
+      formula: headlineNotif.title,
+      result: headlineNotif.badgeText,
+      details: headlineNotif.message,
+      eventSeverity: headlineNotif.severity,
+    });
+
+    if (params.logToActiveHistory) {
+      const logLines = params.events.map((evt) => {
+        const notif = formatUltimoSuspiroNotification(evt, params.characterName, {
+          failures: params.ultimoSuspiro.failures,
+          healedHp: params.healedHp,
+          roll: params.roll,
+        });
+        const color =
+          notif.severity === "critical" || notif.severity === "resurrection"
+            ? "#34d399"
+            : notif.severity === "dead"
+              ? "#a1a1aa"
+              : "#f87171";
+        return `<span style="color: ${color};"><b>${notif.title}</b>: ${sanitizeRollHistoryHtml(notif.message)}</span>`;
+      });
+      for (const line of logLines) {
+        addToHistory(line);
       }
+    }
+
+    try {
+      globalChannelRef.current?.send({
+        type: "broadcast",
+        event: "ultimo_suspiro_event",
+        payload: {
+          eventId,
+          playerId: params.targetPlayerId || "",
+          characterName: params.characterName,
+          ultimoSuspiro: params.ultimoSuspiro,
+          hpCurrent: params.nextHp,
+          events: params.events,
+          roll: params.roll,
+          healedHp: params.healedHp,
+        },
+      });
+    } catch (err) {
+      console.warn("Erro ao enviar broadcast ultimo_suspiro_event:", err);
+    }
+  };
+
+  const handleUltimoSuspiroAttemptStart = () => {
+    const currentTargetId =
+      effectiveActiveFichaId === "main"
+        ? userUid || ""
+        : `EXTRA_FICHA_${effectiveActiveFichaId}`;
+    emitUltimoSuspiroEvents({
+      targetPlayerId: currentTargetId,
+      characterName: state.name || "Personagem",
+      ultimoSuspiro: state.ultimoSuspiro,
+      nextHp: state.hp.current,
+      events: ["attempting"],
+      logToActiveHistory: true,
+    });
+  };
+
+  const handleUltimoSuspiroResolve = (payload: {
+    testResult: UltimoSuspiroRollSummary;
+    turnToken: string;
+  }) => {
+    const outcome = applySurvivalTestResult({
+      prevUltimoSuspiro: state.ultimoSuspiro,
+      currentHp: state.hp.current,
+      maxHp: state.hp.max,
+      testResult: payload.testResult,
+      turnToken: payload.turnToken,
+    });
+
+    if (outcome.ignored) {
+      return {
+        appliedHp: state.hp.current,
+        nextFailures: state.ultimoSuspiro.failures,
+        isDead: state.ultimoSuspiro.status === "dead",
+        coinFlipAvailable: outcome.coinFlipAvailable,
+        ignored: true,
+      };
+    }
+
+    if (effectiveActiveFichaId === "main") {
+      authoritativeUltimoSuspiroRef.current = outcome.ultimoSuspiro;
+    }
+
+    setState((prev: any) => ({
+      ...prev,
+      hp: {
+        ...prev.hp,
+        current: outcome.nextHp,
+      },
+      ultimoSuspiro: outcome.ultimoSuspiro,
+    }));
+
+    playDiceRollSound({
+      ostAudioAccepted,
+      critical: payload.testResult.isCritical ? "crit" : "fumble",
+      enabled: playerSettings.diceSoundEnabled,
+    });
+    vibrate(payload.testResult.isCritical ? [40, 40, 80] : [120, 60, 120]);
+
+    const currentTargetId =
+      effectiveActiveFichaId === "main"
+        ? userUid || ""
+        : `EXTRA_FICHA_${effectiveActiveFichaId}`;
+
+    emitUltimoSuspiroEvents({
+      targetPlayerId: currentTargetId,
+      characterName: state.name || "Personagem",
+      ultimoSuspiro: outcome.ultimoSuspiro,
+      nextHp: outcome.nextHp,
+      events: outcome.events,
+      roll: payload.testResult,
+      healedHp: payload.testResult.isCritical ? outcome.nextHp : 0,
+      logToActiveHistory: true,
+    });
+
+    return {
+      appliedHp: outcome.nextHp,
+      nextFailures: outcome.ultimoSuspiro.failures,
+      isDead: outcome.ultimoSuspiro.status === "dead",
+      coinFlipAvailable: outcome.coinFlipAvailable,
+      ignored: false,
+    };
+  };
+
+  const handleUltimoSuspiroCoinFlip = (payload: {
+    choice: CoinSide;
+    landed: CoinSide;
+  }) => {
+    const outcome = resolveLastChanceCoinFlip({
+      prevUltimoSuspiro: state.ultimoSuspiro,
+      choice: payload.choice,
+      coinRoller: () => payload.landed,
+    });
+
+    if (outcome.ignored) {
+      return {
+        won: false,
+        nextFailures: state.ultimoSuspiro.failures,
+        isDead: state.ultimoSuspiro.status === "dead",
+        ignored: true,
+      };
+    }
+
+    if (effectiveActiveFichaId === "main") {
+      authoritativeUltimoSuspiroRef.current = outcome.ultimoSuspiro;
+    }
+
+    setState((prev: any) => ({
+      ...prev,
+      ultimoSuspiro: outcome.ultimoSuspiro,
+    }));
+
+    playDiceRollSound({
+      ostAudioAccepted,
+      critical: outcome.won ? "crit" : "fumble",
+      enabled: playerSettings.diceSoundEnabled,
+    });
+    vibrate(outcome.won ? [45, 35, 90] : [160, 70, 160]);
+
+    const currentTargetId =
+      effectiveActiveFichaId === "main"
+        ? userUid || ""
+        : `EXTRA_FICHA_${effectiveActiveFichaId}`;
+
+    emitUltimoSuspiroEvents({
+      targetPlayerId: currentTargetId,
+      characterName: state.name || "Personagem",
+      ultimoSuspiro: outcome.ultimoSuspiro,
+      nextHp: 0,
+      events: outcome.events,
+      logToActiveHistory: true,
+    });
+
+    return {
+      coinFlip: outcome.coinFlip,
+      won: outcome.won,
+      nextFailures: outcome.ultimoSuspiro.failures,
+      isDead: outcome.ultimoSuspiro.status === "dead",
+      ignored: false,
+    };
+  };
+
+  const executeRoll = (formulaToRoll: string, label?: string) => {
+    if (state.ultimoSuspiro.status === "dead" && !isMestreAuth) {
+      setRollToast({
+        id: Date.now(),
+        kind: "ultimo_suspiro",
+        formula: "MORTE DEFINITIVA",
+        result: "3/3",
+        details: "Personagem morto não pode realizar ações. Apenas o Mestre pode reviver.",
+        eventSeverity: "dead",
+      });
+      return;
+    }
+    vibrate(50);
+    const roll = parseAndRoll(formulaToRoll);
+    if (roll) {
+      playDiceRollSound({
+        ostAudioAccepted,
+        critical: roll.critical,
+        enabled: playerSettings.diceSoundEnabled,
+      });
       const displayFormula = label ? `${label} (${roll.formula})` : roll.formula;
-      setLastRollResult({ ...roll, formula: displayFormula, critical, id: Date.now() + Math.random() });
+      setLastRollResult({ ...roll, formula: displayFormula });
+      if (playerSettings.showRollNotifications) {
+        setRollToast({
+          id: Date.now(),
+          formula: displayFormula,
+          result: roll.result,
+          details: roll.details,
+          critical: roll.critical,
+        });
+      }
       addToHistory(
         `Rolou: <b>${displayFormula}</b> <br><span style="font-size:11px">${roll.details}</span> <br><span class="log-result">Resultado: ${roll.result}</span>`,
       );
@@ -1589,6 +2863,43 @@ export default function App() {
         '<span style="color: #ffaa00;">Fórmula manual inválida.</span>',
       );
     }
+  };
+
+  // Executa fórmulas personalizadas apresentando o resultado EXCLUSIVAMENTE via notificação (sem histórico)
+  const executeCustomFormulaRoll = (
+    formulaToRoll: string,
+    label?: string,
+  ): boolean => {
+    if (state.ultimoSuspiro.status === "dead" && !isMestreAuth) {
+      setRollToast({
+        id: Date.now(),
+        kind: "ultimo_suspiro",
+        formula: "MORTE DEFINITIVA",
+        result: "3/3",
+        details: "Personagem morto não pode realizar ações. Apenas o Mestre pode reviver.",
+        eventSeverity: "dead",
+      });
+      return false;
+    }
+    const roll = parseAndRoll(formulaToRoll);
+    if (!roll) return false;
+    vibrate(50);
+    playDiceRollSound({
+      ostAudioAccepted,
+      critical: roll.critical,
+      enabled: playerSettings.diceSoundEnabled,
+    });
+    const displayFormula = label ? `${label} (${roll.formula})` : roll.formula;
+    if (playerSettings.showRollNotifications) {
+      setRollToast({
+        id: Date.now(),
+        formula: displayFormula,
+        result: roll.result,
+        details: roll.details,
+        critical: roll.critical,
+      });
+    }
+    return true;
   };
 
   const processManualRoll = () => {
@@ -1601,13 +2912,62 @@ export default function App() {
     val: number,
   ) => {
     if ((stat === "hp" || stat === "sm") && field === "current") vibrate(100);
+    if (stat === "hp" && field === "current") {
+      const reconciled = reconcileHpChangeForUltimoSuspiro({
+        prevUltimoSuspiro: state.ultimoSuspiro,
+        prevHp: state.hp.current,
+        nextHp: val || 0,
+        maxHp: state.hp.max,
+        isMaster: isMestreAuth,
+      });
+
+      if (reconciled.blockedDeadEdit) {
+        setRollToast({
+          id: Date.now(),
+          kind: "ultimo_suspiro",
+          formula: "MORTE DEFINITIVA",
+          result: "3/3",
+          details: "Cura normal não reverte morte definitiva. Apenas o Mestre pode reviver.",
+          eventSeverity: "dead",
+        });
+        return;
+      }
+
+      if (effectiveActiveFichaId === "main") {
+        authoritativeUltimoSuspiroRef.current = reconciled.ultimoSuspiro;
+      }
+
+      setState((prev: any) => ({
+        ...prev,
+        hp: { ...prev.hp, current: reconciled.hpCurrent },
+        ultimoSuspiro: reconciled.ultimoSuspiro,
+      }));
+
+      if (reconciled.events.length > 0) {
+        vibrate([120, 60, 120]);
+        const currentTargetId =
+          effectiveActiveFichaId === "main"
+            ? userUid || ""
+            : `EXTRA_FICHA_${effectiveActiveFichaId}`;
+        emitUltimoSuspiroEvents({
+          targetPlayerId: currentTargetId,
+          characterName: state.name || "Personagem",
+          ultimoSuspiro: reconciled.ultimoSuspiro,
+          nextHp: reconciled.hpCurrent,
+          events: reconciled.events,
+          logToActiveHistory: true,
+        });
+      }
+      return;
+    }
+
     setState((prev: any) => ({
       ...prev,
       [stat]: { ...prev[stat], [field]: val || 0 },
     }));
   };
 
-  const applyAutoMaxToState = (prevState: any, newVars: Record<string, any>) => {
+  const applyAutoMaxToState = (prevState: any, newVars: Record<string, number | string>) => {
     if (prevState.autoMaxStats === false) {
       return { ...prevState, variables: newVars };
     }
@@ -1634,10 +2994,7 @@ export default function App() {
   };
 
   const removeVariable = (key: string) => {
-    const upper = key.trim().toUpperCase();
-    if (["VIT", "SAN", "FS", "MT"].includes(upper)) {
-      return; // Status padrões são não apagáveis
-    }
+    if (!canRemoveStatusVariable(key)) return;
     setState((prev: any) => {
       const newVars = { ...prev.variables };
       delete newVars[key];
@@ -1645,20 +3002,82 @@ export default function App() {
     });
   };
 
-  const updateVariable = (key: string, val: any) => {
+  const updateVariable = (key: string, val: number | string) => {
     setState((prev: any) => {
-      const newVars = { ...prev.variables, [key]: val };
+      if (isDiceStatusKey(key)) {
+        const cleanDie = normalizeCarnamalDie(val, "1d4");
+        const newVars = { ...prev.variables, [key]: cleanDie };
+        return applyAutoMaxToState(prev, newVars);
+      }
+      const activeProf = normalizeCharacterProfile(prev?.profile);
+      const currentLv = normalizeLevel(prev?.lv, prev?.variables, activeProf);
+      const currentVal = Number(prev?.variables?.[key]) || 0;
+      const numericRequested = Number(val) || 0;
+      const resolvedVal = resolveAttributeUpdateWithProfile({
+        currentVal,
+        requestedVal: numericRequested,
+        lv: currentLv,
+        statKey: key,
+        profile: activeProf,
+        min: 0,
+      });
+      const newVars = { ...prev.variables, [key]: resolvedVal };
       return applyAutoMaxToState(prev, newVars);
     });
   };
 
-  const renameVariable = (oldKey: string, newKeyRaw: string) => {
-    const oldUpper = oldKey.trim().toUpperCase();
-    if (["VIT", "SAN", "FS", "MT"].includes(oldUpper)) {
-      return; // Status padrões não podem ser renomeados
+  const handleSelectProfile = (nextProfile: CharacterProfileId) => {
+    const cleanProfile = normalizeCharacterProfile(nextProfile);
+    setState((prev: any) => ({
+      ...prev,
+      profile: cleanProfile,
+    }));
+    const targetId =
+      effectiveActiveFichaId === "main"
+        ? userUid
+        : `EXTRA_FICHA_${effectiveActiveFichaId}`;
+    if (targetId && isOnline) {
+      try {
+        globalChannelRef.current?.send({
+          type: "broadcast",
+          event: "profile_update",
+          payload: {
+            playerId: targetId,
+            profile: cleanProfile,
+          },
+        });
+      } catch (err) {
+        console.warn("Erro ao enviar broadcast profile_update:", err);
+      }
     }
+  };
+
+  const updateLevel = (nextLv: number) => {
+    if (!isMestreAuth) return;
+    setState((prev: any) => {
+      const activeProf = normalizeCharacterProfile(prev?.profile);
+      const validation = parseAndValidateLevelChange(
+        nextLv,
+        prev?.variables,
+        activeProf,
+      );
+      if (!validation.ok || validation.value === undefined) {
+        return prev;
+      }
+      if (effectiveActiveFichaId === "main") {
+        authoritativeLvRef.current = validation.value;
+      }
+      return {
+        ...prev,
+        lv: validation.value,
+      };
+    });
+  };
+
+  const renameVariable = (oldKey: string, newKeyRaw: string) => {
+    if (!canRenameStatusVariable(oldKey)) return;
     const newKey = newKeyRaw.trim().toUpperCase();
-    if (newKey !== oldKey && newKey !== "" && !["VIT", "SAN", "FS", "MT"].includes(newKey)) {
+    if (newKey !== oldKey && newKey !== "") {
       setState((prev: any) => {
         const newVars = { ...prev.variables };
         newVars[newKey] = newVars[oldKey];
@@ -1666,91 +3085,6 @@ export default function App() {
         return applyAutoMaxToState(prev, newVars);
       });
     }
-  };
-
-  const handleRollStatDie = (statKey: string, statLabel: string, die: string) => {
-    vibrate(50);
-    const upperStat = statKey.trim().toUpperCase();
-    const baseNormalized = die.trim().toLowerCase();
-    const rollSingleDie = (dStr: string): { sum: number; rolls: number[]; label: string } | null => {
-      const m = dStr.trim().toUpperCase().match(/^(\d+)D(\d+)$/);
-      if (!m) return null;
-      const count = parseInt(m[1], 10);
-      const sides = parseInt(m[2], 10);
-      let sum = 0;
-      const rolls: number[] = [];
-      for (let i = 0; i < count; i++) {
-        const r = Math.floor(Math.random() * sides) + 1;
-        sum += r;
-        rolls.push(r);
-      }
-      return { sum, rolls, label: `${count}D${sides}[${rolls.join(",")}]` };
-    };
-
-    const baseRoll = rollSingleDie(baseNormalized);
-    if (!baseRoll) return;
-
-    let total = baseRoll.sum;
-    const detailParts: string[] = [`Base ${baseRoll.label}`];
-    const historyDetailParts: string[] = [`Base ${baseRoll.label}`];
-    const formulaParts: string[] = [baseNormalized.toUpperCase()];
-
-    // Aplica perícias ativas (toggle ON) que modificam Físico (FS) ou Mental (MT)
-    const activePericias = normalizePericias(state.pericias).filter((p) => p.active);
-    activePericias.forEach((per) => {
-      const buffDie = upperStat === "FS" ? per.fsBuff : upperStat === "MT" ? per.mtBuff : "";
-      const debuffDie = upperStat === "FS" ? per.fsDebuff : upperStat === "MT" ? per.mtDebuff : "";
-
-      if (buffDie) {
-        const bRoll = rollSingleDie(buffDie);
-        if (bRoll) {
-          total += bRoll.sum;
-          formulaParts.push(`+ ${buffDie.toUpperCase()}`);
-          detailParts.push(`+${bRoll.label} (${per.name})`);
-          historyDetailParts.push(
-            `<span style="color:#4ade80">+${bRoll.label} (${per.name})</span>`,
-          );
-        }
-      }
-
-      if (debuffDie) {
-        const dRoll = rollSingleDie(debuffDie);
-        if (dRoll) {
-          total -= dRoll.sum;
-          formulaParts.push(`- ${debuffDie.toUpperCase()}`);
-          detailParts.push(`-${dRoll.label} (${per.name})`);
-          historyDetailParts.push(
-            `<span style="color:#f87171">-${dRoll.label} (${per.name})</span>`,
-          );
-        }
-      }
-    });
-
-    let critical: "crit" | "fumble" | "normal" = "normal";
-    if (baseNormalized === "1d20") {
-      if (baseRoll.rolls.includes(20)) critical = "crit";
-      else if (baseRoll.rolls.includes(1)) critical = "fumble";
-    }
-
-    const displayFormula = `${statLabel} (${formulaParts.join(" ")})`;
-    const detailsText =
-      detailParts.length === 1 ? baseRoll.label : detailParts.join(" | ");
-    const historyDetailsText =
-      historyDetailParts.length === 1
-        ? baseRoll.label
-        : historyDetailParts.join(" | ");
-
-    setLastRollResult({
-      formula: displayFormula,
-      result: total,
-      details: detailsText,
-      critical,
-      id: Date.now() + Math.random(),
-    });
-    addToHistory(
-      `<b>${state.name || "Jogador"}</b> rolou <b>${statLabel}</b> (${formulaParts.join(" ")})<br><span style="font-size:11px">${historyDetailsText}</span><br><span class="log-result">Resultado: ${total}</span>`,
-    );
-    triggerShake();
   };
 
   const forceRecalculateMaxStats = () => {
@@ -1862,8 +3196,24 @@ export default function App() {
     }));
   };
 
-  const useSkill = (skill: any, type: "test" | "damage") => {
+  const useSkill = (skill: any, type: "test" | "damage"): boolean => {
+    if (!canCharacterAct(state.ultimoSuspiro) && !isMestreAuth) {
+      const isDead = state.ultimoSuspiro.status === "dead";
+      setRollToast({
+        id: Date.now(),
+        kind: "ultimo_suspiro",
+        formula: isDead ? "MORTE DEFINITIVA" : "ÚLTIMO SUSPIRO",
+        result: `${state.ultimoSuspiro.failures}/3`,
+        details: isDead
+          ? "Personagem morto não pode usar habilidades. Apenas o Mestre pode reviver."
+          : "Personagem incapacitado em Último Suspiro. Clique na caveira para o teste de sobrevivência.",
+        eventSeverity: isDead ? "dead" : "danger",
+      });
+      return false;
+    }
     vibrate([50, 50]);
+    const cleanSkillName =
+      stripCreatureRichTextForPreview(skill.name || "") || "Habilidade";
 
     if (type === "test" && skill.cost > 0) {
       if (state.pe.current >= skill.cost) {
@@ -1871,33 +3221,48 @@ export default function App() {
           ...prev,
           pe: { ...prev.pe, current: prev.pe.current - skill.cost },
         }));
-        addToHistory(`<i>Gastou ${skill.cost} PE com ${skill.name}</i>`);
+        addToHistory(`<i>Gastou ${skill.cost} PE com ${cleanSkillName}</i>`);
       } else {
+        setRollToast({
+          id: Date.now(),
+          formula: `${cleanSkillName} · PE INSUFICIENTE`,
+          result: `${state.pe.current}/${skill.cost} PE`,
+          details: `Necessário ${skill.cost} PE para usar esta habilidade.`,
+        });
         addToHistory('<span style="color: #ffaa00;">PE Insuficiente!</span>');
-        return;
+        return false;
       }
     }
 
     const formula = type === "test" ? skill.test : skill.damage;
     if (!formula) {
       addToHistory(
-        `<b>${skill.name || "Habilidade"}</b>: Usou a habilidade (Sem fórmula definida).`,
+        `<b>${cleanSkillName}</b>: Usou a habilidade (Sem fórmula definida).`,
       );
-      return;
+      return true;
     }
 
     const roll = parseAndRoll(formula);
     if (roll) {
       const tipoStr = type === "test" ? "Teste" : "Dano";
+      const rollLabel = `${cleanSkillName} (${tipoStr})`;
       setLastRollResult({
-        formula: `${skill.name || "Habilidade"} (${tipoStr})`,
+        formula: rollLabel,
         result: roll.result,
         details: roll.details,
-        critical: "normal",
-        id: Date.now() + Math.random(),
+        critical: roll.critical,
       });
+      if (playerSettings.showRollNotifications) {
+        setRollToast({
+          id: Date.now(),
+          formula: rollLabel,
+          result: roll.result,
+          details: roll.details,
+          critical: roll.critical,
+        });
+      }
       addToHistory(
-        `<b>${skill.name || "Habilidade"}</b> (${tipoStr}) <br>Fórmula: ${roll.formula} <br><span style="font-size:11px">${roll.details}</span> <br><span class="log-result">Resultado: ${roll.result}</span>`,
+        `<b>${cleanSkillName}</b> (${tipoStr}) <br>Fórmula: ${roll.formula} <br><span style="font-size:11px">${roll.details}</span> <br><span class="log-result">Resultado: ${roll.result}</span>`,
       );
       triggerShake();
 
@@ -1939,11 +3304,261 @@ export default function App() {
           );
         }
       }
+      return true;
     } else {
       addToHistory(
         '<span style="color: #ffaa00;">Fórmula da skill inválida.</span>',
       );
+      return false;
     }
+  };
+
+  const handleUseSkillAction = (skill: any) => {
+    const rolled = useSkill(skill, "test");
+    if (!rolled) return;
+    const hasDamage = Boolean(skill.damage && String(skill.damage).trim() !== "");
+    if (!hasDamage) {
+      setUseSkillModalId(null);
+      setSkillModalTested(false);
+      setActiveSkill(null);
+      return;
+    }
+    setSkillModalTested(true);
+    setUseSkillModalId(skill.id);
+  };
+
+  const toggleRitual = (id: number) => {
+    vibrate(30);
+    setActiveRitual((prev) => (prev === id ? null : id));
+  };
+
+  const addRitual = () => {
+    const cap = getRitualCapacityState(
+      state.rituals,
+      state.variables,
+      state.profile,
+    );
+    if (!cap.canAdd) return;
+    const newId = Date.now();
+    setState((prev: any) => {
+      const currentRituals = normalizeRituals(prev.rituals);
+      const prevCap = getRitualCapacityState(
+        currentRituals,
+        prev.variables,
+        prev.profile,
+      );
+      if (!prevCap.canAdd) return prev;
+      return {
+        ...prev,
+        rituals: [...currentRituals, createDefaultRitual(newId)],
+      };
+    });
+    setActiveRitual(newId);
+    setEditingRitual(newId);
+  };
+
+  const updateRitual = (id: number, field: keyof RitualItem, val: any) => {
+    setState((prev: any) => ({
+      ...prev,
+      rituals: normalizeRituals(prev.rituals).map((r) => {
+        if (r.id !== id) return r;
+        if (field === "level") {
+          return { ...r, level: normalizeRitualLevel(val) };
+        }
+        if (field === "difficulty") {
+          return { ...r, difficulty: normalizeRitualDifficulty(val, 0) };
+        }
+        if (field === "cost") {
+          return { ...r, cost: normalizeRitualCost(val) };
+        }
+        if (field === "affiliations") {
+          return { ...r, affiliations: normalizeRitualAffiliations(val) };
+        }
+        if (field === "needsTest") {
+          return { ...r, needsTest: Boolean(val) };
+        }
+        return { ...r, [field]: val };
+      }),
+    }));
+  };
+
+  const removeRitual = (id: number) => {
+    setState((prev: any) => ({
+      ...prev,
+      rituals: normalizeRituals(prev.rituals).filter((r) => r.id !== id),
+    }));
+    setActiveRitual((prev) => (prev === id ? null : prev));
+    setEditingRitual((prev) => (prev === id ? null : prev));
+    setUseRitualModalId((prev) => (prev === id ? null : prev));
+  };
+
+  const castRitualTest = (ritual: RitualItem): RitualTestOutcome | null => {
+    if (!canCharacterAct(state.ultimoSuspiro) && !isMestreAuth) {
+      const isDead = state.ultimoSuspiro.status === "dead";
+      setRollToast({
+        id: Date.now(),
+        kind: "ultimo_suspiro",
+        formula: isDead ? "MORTE DEFINITIVA" : "ÚLTIMO SUSPIRO",
+        result: `${state.ultimoSuspiro.failures}/3`,
+        details: isDead
+          ? "Personagem morto não pode conjurar rituais. Apenas o Mestre pode reviver."
+          : "Personagem incapacitado em Último Suspiro. Clique na caveira para o teste de sobrevivência.",
+        eventSeverity: isDead ? "dead" : "danger",
+      });
+      return null;
+    }
+    vibrate([50, 50]);
+    const cleanRitualName =
+      stripCreatureRichTextForPreview(ritual.name || "") || "Ritual";
+
+    if (ritual.cost > 0) {
+      if (state.pe.current >= ritual.cost) {
+        setState((prev: any) => ({
+          ...prev,
+          pe: { ...prev.pe, current: prev.pe.current - ritual.cost },
+        }));
+        addToHistory(
+          `<i>Gastou ${ritual.cost} PE com o ritual ${cleanRitualName}</i>`,
+        );
+      } else {
+        setRollToast({
+          id: Date.now(),
+          formula: `${cleanRitualName} · PE INSUFICIENTE`,
+          result: `${state.pe.current}/${ritual.cost} PE`,
+          details: `Necessário ${ritual.cost} PE para conjurar este ritual.`,
+        });
+        addToHistory('<span style="color: #ffaa00;">PE Insuficiente!</span>');
+        return null;
+      }
+    }
+
+    const roll = parseAndRoll(RITUAL_TEST_FORMULA);
+    if (!roll) {
+      addToHistory(
+        '<span style="color: #ffaa00;">Erro ao rolar teste do ritual (2d6+OCU).</span>',
+      );
+      return null;
+    }
+
+    const outcome = evaluateRitualTestOutcome(roll.result, ritual.difficulty);
+    setRitualModalOutcome(outcome);
+
+    const affLabels = ritual.affiliations
+      .map((a) => getRitualAffiliationDefinition(a)?.label)
+      .filter(Boolean)
+      .join(", ");
+    const ritualLabel = `${cleanRitualName} (NV ${ritual.level})`;
+    const statusText = outcome.success
+      ? `SUCESSO (${outcome.result} > Dif. ${outcome.difficulty})`
+      : `FALHA (${outcome.result} ≤ Dif. ${outcome.difficulty})`;
+    const statusColor = outcome.success ? "#34d399" : "#ef4444";
+
+    setLastRollResult({
+      formula: `${ritualLabel} · ${RITUAL_TEST_FORMULA}`,
+      result: roll.result,
+      details: `${statusText} · ${roll.details}`,
+      critical: roll.critical,
+    });
+    if (playerSettings.showRollNotifications) {
+      setRollToast({
+        id: Date.now(),
+        formula: `${ritualLabel} · ${outcome.success ? "SUCESSO" : "FALHA"}`,
+        result: roll.result,
+        details: `${outcome.result} ${outcome.success ? ">" : "≤"} Dif. ${outcome.difficulty} · ${roll.details}`,
+        critical: roll.critical,
+      });
+    }
+    addToHistory(
+      `<b>${ritualLabel}</b>${affLabels ? ` [${affLabels}]` : ""} <br>Teste: ${RITUAL_TEST_FORMULA} (Dif. ${outcome.difficulty}) <br><span style="font-size:11px">${roll.details}</span> <br><span class="log-result" style="color:${statusColor};">Resultado: ${roll.result} — ${outcome.success ? "SUCESSO" : "FALHA"}</span>`,
+    );
+    triggerShake();
+    return outcome;
+  };
+
+  const handleUseRitualAction = (ritualId: number) => {
+    const ritual = state.rituals.find((r) => r.id === ritualId);
+    if (!ritual) return;
+    const outcome = castRitualTest(ritual);
+    if (!outcome) return;
+    const hasDamage = ritual.damage.trim() !== "";
+    if (!hasDamage) {
+      setUseRitualModalId(null);
+      setRitualModalOutcome(null);
+      setActiveRitual(null);
+      return;
+    }
+    setUseRitualModalId(ritual.id);
+  };
+
+  const castRitualDamage = (
+    ritual: RitualItem,
+    enforceTestOutcome = false,
+  ) => {
+    if (!canCharacterAct(state.ultimoSuspiro) && !isMestreAuth) {
+      const isDead = state.ultimoSuspiro.status === "dead";
+      setRollToast({
+        id: Date.now(),
+        kind: "ultimo_suspiro",
+        formula: isDead ? "MORTE DEFINITIVA" : "ÚLTIMO SUSPIRO",
+        result: `${state.ultimoSuspiro.failures}/3`,
+        details: isDead
+          ? "Personagem morto não pode conjurar rituais. Apenas o Mestre pode reviver."
+          : "Personagem incapacitado em Último Suspiro. Clique na caveira para o teste de sobrevivência.",
+        eventSeverity: isDead ? "dead" : "danger",
+      });
+      return;
+    }
+
+    if (
+      enforceTestOutcome &&
+      ritual.needsTest &&
+      (!ritualModalOutcome || !ritualModalOutcome.success)
+    ) {
+      addToHistory(
+        `<span style="color: #ffaa00;">Obtenha sucesso no teste (${RITUAL_TEST_FORMULA} &gt; Dif. ${ritual.difficulty}) antes de rolar o dano!</span>`,
+      );
+      return;
+    }
+
+    const cleanRitualName =
+      stripCreatureRichTextForPreview(ritual.name || "") || "Ritual";
+    const formula = ritual.damage.trim();
+    if (!formula) {
+      addToHistory(
+        `<b>${cleanRitualName}</b>: Sem fórmula de dano definida.`,
+      );
+      return;
+    }
+
+    vibrate([50, 50]);
+    const roll = parseAndRoll(formula);
+    if (!roll) {
+      addToHistory(
+        '<span style="color: #ffaa00;">Fórmula de dano do ritual inválida.</span>',
+      );
+      return;
+    }
+
+    const rollLabel = `${cleanRitualName} (Dano)`;
+    setLastRollResult({
+      formula: rollLabel,
+      result: roll.result,
+      details: roll.details,
+      critical: roll.critical,
+    });
+    if (playerSettings.showRollNotifications) {
+      setRollToast({
+        id: Date.now(),
+        formula: rollLabel,
+        result: roll.result,
+        details: roll.details,
+        critical: roll.critical,
+      });
+    }
+    addToHistory(
+      `<b>${cleanRitualName}</b> (Dano) <br>Fórmula: ${roll.formula} <br><span style="font-size:11px">${roll.details}</span> <br><span class="log-result">Resultado: ${roll.result}</span>`,
+    );
+    triggerShake();
   };
 
   const toggleTributo = () => {
@@ -1987,166 +3602,6 @@ export default function App() {
     }));
   };
 
-  const togglePericia = (periciaId: string) => {
-    vibrate(35);
-    setState((prev: any) => {
-      const current = normalizePericias(prev.pericias);
-      const next = current.map((p) =>
-        p.id === periciaId ? { ...p, active: !p.active } : p,
-      );
-      return { ...prev, pericias: next };
-    });
-  };
-
-  const addPericia = () => {
-    if (!isMestreAuth && activeFichaId === "main") return;
-    vibrate(40);
-    const newId = `pericia_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-    const newPericia: PericiaItem = {
-      id: newId,
-      name: "Nova Perícia",
-      desc: "Quando a condição for cumprida recebe buffs/debuffs",
-      active: false,
-      fsBuff: "1d4",
-      fsDebuff: "",
-      mtBuff: "",
-      mtDebuff: "",
-    };
-    setState((prev: any) => {
-      const current = normalizePericias(prev.pericias);
-      return { ...prev, pericias: [...current, newPericia] };
-    });
-    setEditingPericiaId(newId);
-  };
-
-  const updatePericiaField = (
-    periciaId: string,
-    field: keyof PericiaItem,
-    val: any,
-  ) => {
-    if (!isMestreAuth && activeFichaId === "main") return;
-    setState((prev: any) => {
-      const current = normalizePericias(prev.pericias);
-      const next = current.map((p) =>
-        p.id === periciaId ? { ...p, [field]: val } : p,
-      );
-      return { ...prev, pericias: next };
-    });
-  };
-
-  const removePericia = (periciaId: string) => {
-    if (!isMestreAuth && activeFichaId === "main") return;
-    vibrate(40);
-    setState((prev: any) => {
-      const current = normalizePericias(prev.pericias);
-      const next = current.filter((p) => p.id !== periciaId);
-      return { ...prev, pericias: next };
-    });
-    if (editingPericiaId === periciaId) {
-      setEditingPericiaId(null);
-    }
-  };
-
-  const editPlayerPericias = async (
-    p: any,
-    nextPericias: PericiaItem[],
-    isExtraSheet?: boolean,
-    rawExtraSheetId?: string,
-  ) => {
-    if (!isMestreAuth) return;
-    const normalized = normalizePericias(nextPericias);
-
-    if (isExtraSheet && rawExtraSheetId) {
-      setExtraFichas((prev) =>
-        prev.map((f) =>
-          f.id === rawExtraSheetId
-            ? { ...f, pericias: normalized, last_local_edit: Date.now() }
-            : f,
-        ),
-      );
-      return;
-    }
-
-    setPlayers((current) =>
-      current.map((pl) =>
-        pl.id === p.id ? { ...pl, pericias: normalized } : pl,
-      ),
-    );
-
-    if (p.id === userUid) {
-      setMainState((prev: any) => ({
-        ...prev,
-        pericias: normalized,
-      }));
-    }
-
-    const newData = { ...p, pericias: normalized };
-    const dataToSave = { ...newData };
-    delete dataToSave.id;
-    await supabase.from("players").update({ data: dataToSave }).eq("id", p.id);
-
-    try {
-      globalChannelRef.current?.send({
-        type: "broadcast",
-        event: "pericias_update",
-        payload: {
-          playerId: p.id,
-          pericias: normalized,
-        },
-      });
-    } catch {}
-  };
-
-  const editPlayerStatusEffects = async (
-    p: any,
-    nextEffects: StatusEffectItem[],
-    isExtraSheet?: boolean,
-    rawExtraSheetId?: string,
-  ) => {
-    if (!isMestreAuth) return;
-    const normalized = normalizeStatusEffects(nextEffects);
-
-    if (isExtraSheet && rawExtraSheetId) {
-      setExtraFichas((prev) =>
-        prev.map((f) =>
-          f.id === rawExtraSheetId
-            ? { ...f, statusEffects: normalized, last_local_edit: Date.now() }
-            : f,
-        ),
-      );
-      return;
-    }
-
-    setPlayers((current) =>
-      current.map((pl) =>
-        pl.id === p.id ? { ...pl, statusEffects: normalized } : pl,
-      ),
-    );
-
-    if (p.id === userUid) {
-      setMainState((prev: any) => ({
-        ...prev,
-        statusEffects: normalized,
-      }));
-    }
-
-    const newData = { ...p, statusEffects: normalized };
-    const dataToSave = { ...newData };
-    delete dataToSave.id;
-    await supabase.from("players").update({ data: dataToSave }).eq("id", p.id);
-
-    try {
-      globalChannelRef.current?.send({
-        type: "broadcast",
-        event: "status_effects_update",
-        payload: {
-          playerId: p.id,
-          statusEffects: normalized,
-        },
-      });
-    } catch {}
-  };
-
   const clearHistory = () => {
     if (!confirmClear) {
       setConfirmClear(true);
@@ -2188,15 +3643,35 @@ export default function App() {
       const reader = new FileReader();
       reader.onload = (re: any) => {
         try {
-          const content = JSON.parse(re.target.result);
-          if (content && content.hp && content.pe) {
-            setState((prev: any) => ({
-              ...content,
-              statusEffects: prev.statusEffects,
-            }));
+          const validated = sanitizeImportedSheetJson(String(re.target?.result ?? ""));
+          if (validated.ok && validated.sheet) {
+            const migrated = migrateSheetForLevelSystem(validated.sheet).sheet;
+            const guardedEp = protectPlayerEpOnSave(
+              migrated,
+              authoritativeEpRef.current,
+              isMestreAuth,
+            );
+            const guardedLv = protectPlayerLevelOnSave(
+              guardedEp,
+              authoritativeLvRef.current,
+              isMestreAuth,
+            );
+            const guarded = protectUltimoSuspiroOnSave(
+              guardedLv,
+              authoritativeUltimoSuspiroRef.current,
+              isMestreAuth,
+            );
+            if (isMestreAuth && effectiveActiveFichaId === "main") {
+              authoritativeLvRef.current = guarded.lv;
+              authoritativeUltimoSuspiroRef.current = normalizeUltimoSuspiroState(
+                guarded.ultimoSuspiro,
+                guarded.hp?.current,
+              );
+            }
+            setState(guarded);
           } else {
             addToHistory(
-              '<span style="color: #ffaa00;">Arquivo JSON inválido para esta ficha.</span>',
+              `<span style="color: #ffaa00;">${sanitizeRollHistoryHtml(validated.error || "Arquivo JSON inválido para esta ficha.")}</span>`,
             );
           }
         } catch {
@@ -2210,16 +3685,705 @@ export default function App() {
     input.click();
   };
 
+  const persistPlayerUltimoSuspiroUpdate = async (params: {
+    player: any;
+    nextHpCurrent: number;
+    nextUltimoSuspiro: UltimoSuspiroState;
+    events: UltimoSuspiroEventType[];
+    healedHp?: number;
+    isExtraSheet?: boolean;
+    rawExtraSheetId?: string;
+  }) => {
+    const {
+      player,
+      nextHpCurrent,
+      nextUltimoSuspiro,
+      events,
+      healedHp,
+      isExtraSheet,
+      rawExtraSheetId,
+    } = params;
+
+    const targetId =
+      isExtraSheet && rawExtraSheetId
+        ? `EXTRA_FICHA_${rawExtraSheetId}`
+        : player.id;
+
+    if (isExtraSheet && rawExtraSheetId) {
+      setExtraFichas((prev) =>
+        prev.map((f) =>
+          f.id === rawExtraSheetId
+            ? {
+                ...f,
+                hp: { ...f.hp, current: nextHpCurrent },
+                ultimoSuspiro: nextUltimoSuspiro,
+                last_local_edit: f.synchronized ? Date.now() : f.last_local_edit,
+              }
+            : f,
+        ),
+      );
+      if (player.synchronized || String(player.id || "").startsWith("EXTRA_FICHA_")) {
+        const cleanData = {
+          ...player,
+          hp: { ...(player.hp || { max: 100 }), current: nextHpCurrent },
+          ultimoSuspiro: nextUltimoSuspiro,
+        };
+        delete cleanData.id;
+        delete cleanData.isExtraSheet;
+        delete cleanData.rawExtraSheetId;
+        await supabase.from("players").update({ data: cleanData }).eq("id", targetId);
+      }
+    } else {
+      setPlayers((current) =>
+        current.map((pl) =>
+          pl.id === player.id
+            ? {
+                ...pl,
+                hp: { ...pl.hp, current: nextHpCurrent },
+                ultimoSuspiro: nextUltimoSuspiro,
+              }
+            : pl,
+        ),
+      );
+      if (player.id === userUidRef.current) {
+        authoritativeUltimoSuspiroRef.current = nextUltimoSuspiro;
+        setMainState((prev: any) => ({
+          ...prev,
+          hp: { ...prev.hp, current: nextHpCurrent },
+          ultimoSuspiro: nextUltimoSuspiro,
+        }));
+      }
+      const cleanData = {
+        ...player,
+        hp: { ...(player.hp || { max: 100 }), current: nextHpCurrent },
+        ultimoSuspiro: nextUltimoSuspiro,
+      };
+      delete cleanData.id;
+      delete cleanData.isExtraSheet;
+      delete cleanData.rawExtraSheetId;
+      await supabase.from("players").update({ data: cleanData }).eq("id", player.id);
+    }
+
+    if (events.length > 0) {
+      emitUltimoSuspiroEvents({
+        targetPlayerId: targetId,
+        characterName: player.name || "Personagem",
+        ultimoSuspiro: nextUltimoSuspiro,
+        nextHp: nextHpCurrent,
+        events,
+        healedHp,
+        logToActiveHistory: false,
+      });
+    }
+  };
+
   const editPlayerStatExact = async (
     p: any,
     stat: "hp" | "pe" | "sm",
     value: number,
+    isExtraSheet?: boolean,
+    rawExtraSheetId?: string,
   ) => {
-    const newData = { ...p };
+    const newData = {
+      ...p,
+      [stat]: { ...(p[stat] || { current: 0, max: 100 }) },
+    };
+
+    if (stat === "hp") {
+      const clampedValue = Math.max(0, Math.min(newData.hp.max, value));
+      const reconciled = reconcileHpChangeForUltimoSuspiro({
+        prevUltimoSuspiro: p.ultimoSuspiro,
+        prevHp: p.hp?.current ?? 0,
+        nextHp: clampedValue,
+        maxHp: newData.hp.max,
+        isMaster: isMestreAuth,
+      });
+
+      if (reconciled.blockedDeadEdit) {
+        setRollToast({
+          id: Date.now(),
+          kind: "ultimo_suspiro",
+          formula: "MORTE DEFINITIVA",
+          result: "3/3",
+          details: `Use o botão "Reviver" para trazer ${p.name || "o personagem"} de volta à vida.`,
+          eventSeverity: "dead",
+        });
+        return;
+      }
+
+      await persistPlayerUltimoSuspiroUpdate({
+        player: p,
+        nextHpCurrent: reconciled.hpCurrent,
+        nextUltimoSuspiro: reconciled.ultimoSuspiro,
+        events: reconciled.events,
+        isExtraSheet,
+        rawExtraSheetId,
+      });
+      return;
+    }
+
     newData[stat].current = Math.max(0, Math.min(newData[stat].max, value));
     const dataToSave = { ...newData };
     delete dataToSave.id;
+    delete dataToSave.isExtraSheet;
+    delete dataToSave.rawExtraSheetId;
     await supabase.from("players").update({ data: dataToSave }).eq("id", p.id);
+  };
+
+  const handleMasterAdvanceUltimoSuspiroTurn = async (
+    p: any,
+    isExtraSheet?: boolean,
+    rawExtraSheetId?: string,
+  ) => {
+    if (!isMestreAuth) return;
+    const prevUs = normalizeUltimoSuspiroState(p.ultimoSuspiro, p.hp?.current ?? 0);
+    const res = advanceUltimoSuspiroTurn({
+      prevUltimoSuspiro: prevUs,
+      turnToken: `master_turn_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    });
+    if (res.ignored) return;
+    await persistPlayerUltimoSuspiroUpdate({
+      player: p,
+      nextHpCurrent: 0,
+      nextUltimoSuspiro: res.ultimoSuspiro,
+      events: res.events,
+      isExtraSheet,
+      rawExtraSheetId,
+    });
+  };
+
+  const handleMasterFinalizeUltimoSuspiroDeath = async (
+    p: any,
+    isExtraSheet?: boolean,
+    rawExtraSheetId?: string,
+  ) => {
+    if (!isMestreAuth) return;
+    const prevUs = normalizeUltimoSuspiroState(p.ultimoSuspiro, p.hp?.current ?? 0);
+    const res = resolveMasterFinalizeDeath({
+      isMaster: isMestreAuth,
+      prevUltimoSuspiro: prevUs,
+    });
+    if (!res.ok || !res.ultimoSuspiro) return;
+    await persistPlayerUltimoSuspiroUpdate({
+      player: p,
+      nextHpCurrent: 0,
+      nextUltimoSuspiro: res.ultimoSuspiro,
+      events: res.events,
+      isExtraSheet,
+      rawExtraSheetId,
+    });
+  };
+
+  const handleMasterRevivePlayer = async (
+    p: any,
+    targetHp: number,
+    isExtraSheet?: boolean,
+    rawExtraSheetId?: string,
+  ) => {
+    if (!isMestreAuth) return;
+    const maxHp = p.hp?.max ?? 26;
+    const res = resolveMasterRevive({
+      isMaster: isMestreAuth,
+      maxHp,
+      targetHp,
+    });
+    if (!res.ok || !res.ultimoSuspiro || res.hpCurrent === undefined) return;
+    await persistPlayerUltimoSuspiroUpdate({
+      player: p,
+      nextHpCurrent: res.hpCurrent,
+      nextUltimoSuspiro: res.ultimoSuspiro,
+      events: res.events,
+      healedHp: res.hpCurrent,
+      isExtraSheet,
+      rawExtraSheetId,
+    });
+  };
+
+  const updatePlayerStatusEffects = async (
+    p: any,
+    nextEffects: StatusEffect[],
+    isExtraSheet?: boolean,
+    rawExtraSheetId?: string,
+  ) => {
+    if (isExtraSheet && rawExtraSheetId) {
+      setExtraFichas((prev) =>
+        prev.map((f) =>
+          f.id === rawExtraSheetId
+            ? { ...f, statusEffects: nextEffects, last_local_edit: Date.now() }
+            : f
+        )
+      );
+    } else {
+      setPlayers((current) =>
+        current.map((pl) =>
+          pl.id === p.id ? { ...pl, statusEffects: nextEffects } : pl
+        )
+      );
+      const newData = { ...p, statusEffects: nextEffects };
+      delete newData.id;
+      delete newData.isExtraSheet;
+      delete newData.rawExtraSheetId;
+      await supabase.from("players").update({ data: newData }).eq("id", p.id);
+    }
+
+    try {
+      globalChannelRef.current?.send({
+        type: "broadcast",
+        event: "status_effects_update",
+        payload: {
+          playerId:
+            isExtraSheet && rawExtraSheetId
+              ? `EXTRA_FICHA_${rawExtraSheetId}`
+              : p.id,
+          statusEffects: nextEffects,
+        },
+      });
+    } catch (err) {
+      console.warn("Erro ao enviar broadcast status_effects_update:", err);
+    }
+  };
+
+  const broadcastPdisUpdate = (playerId: string, nextPdis: PdiItem[]) => {
+    try {
+      globalChannelRef.current?.send({
+        type: "broadcast",
+        event: "pdis_update",
+        payload: {
+          playerId,
+          pdis: nextPdis,
+        },
+      });
+    } catch (err) {
+      console.warn("Erro ao enviar broadcast pdis_update:", err);
+    }
+  };
+
+  const updatePlayerPdis = async (
+    p: any,
+    nextPdis: PdiItem[],
+    isExtraSheet?: boolean,
+    rawExtraSheetId?: string,
+  ) => {
+    if (!isMestreAuth) return;
+    const cleanPdis = normalizePdis(nextPdis, []);
+
+    if (isExtraSheet && rawExtraSheetId) {
+      const targetExtra = extraFichas.find((f) => f.id === rawExtraSheetId) || p;
+      const isSynced = Boolean(
+        targetExtra?.synchronized || String(p?.id || "").startsWith("EXTRA_FICHA_"),
+      );
+      setExtraFichas((prev) =>
+        prev.map((f) =>
+          f.id === rawExtraSheetId
+            ? {
+                ...f,
+                pdis: cleanPdis,
+                last_local_edit: isSynced ? Date.now() : f.last_local_edit,
+              }
+            : f,
+        ),
+      );
+      if (isSynced) {
+        const extraRecordId = `EXTRA_FICHA_${rawExtraSheetId}`;
+        const newData = { ...targetExtra, pdis: cleanPdis };
+        delete newData.id;
+        delete newData.isExtraSheet;
+        delete newData.rawExtraSheetId;
+        try {
+          await supabase
+            .from("players")
+            .update({ data: newData, updated_at: new Date().toISOString() })
+            .eq("id", extraRecordId);
+        } catch (err) {
+          console.warn("Erro ao salvar PDIs da ficha extra no Supabase:", err);
+        }
+        broadcastPdisUpdate(extraRecordId, cleanPdis);
+      }
+      return;
+    }
+
+    setPlayers((current) =>
+      current.map((pl) => (pl.id === p.id ? { ...pl, pdis: cleanPdis } : pl)),
+    );
+    if (p.id === userUidRef.current) {
+      authoritativePdisRef.current = cleanPdis;
+      setMainState((prev: any) => ({ ...prev, pdis: cleanPdis }));
+    }
+
+    const newData = { ...p, pdis: cleanPdis };
+    delete newData.id;
+    delete newData.isExtraSheet;
+    delete newData.rawExtraSheetId;
+    try {
+      await supabase
+        .from("players")
+        .update({ data: newData, updated_at: new Date().toISOString() })
+        .eq("id", p.id);
+    } catch (err) {
+      console.warn("Erro ao salvar PDIs do jogador no Supabase:", err);
+    }
+    broadcastPdisUpdate(p.id, cleanPdis);
+  };
+
+  const handleToggleActiveSheetPdi = (pdiId: string) => {
+    const nextPdis = togglePdiActive(state.pdis, pdiId);
+    if (effectiveActiveFichaId === "main" && isMestreAuth) {
+      authoritativePdisRef.current = nextPdis;
+    }
+    setState((prev: any) => ({
+      ...prev,
+      pdis: nextPdis,
+    }));
+    const targetId =
+      effectiveActiveFichaId === "main"
+        ? userUid
+        : `EXTRA_FICHA_${effectiveActiveFichaId}`;
+    if (targetId && isOnline) {
+      broadcastPdisUpdate(targetId, nextPdis);
+    }
+  };
+
+  const handleSaveActiveSheetPdi = (draft: PdiItem) => {
+    if (!isMestreAuth) return;
+    const nextPdis = upsertPdiItem(state.pdis, draft);
+    if (effectiveActiveFichaId === "main") {
+      authoritativePdisRef.current = nextPdis;
+    }
+    setState((prev: any) => ({
+      ...prev,
+      pdis: nextPdis,
+    }));
+    const targetId =
+      effectiveActiveFichaId === "main"
+        ? userUid
+        : `EXTRA_FICHA_${effectiveActiveFichaId}`;
+    if (targetId && isOnline) {
+      broadcastPdisUpdate(targetId, nextPdis);
+    }
+  };
+
+  const handleDeleteActiveSheetPdi = (pdiId: string) => {
+    if (!isMestreAuth) return;
+    const nextPdis = removePdiItem(state.pdis, pdiId);
+    if (effectiveActiveFichaId === "main") {
+      authoritativePdisRef.current = nextPdis;
+    }
+    setState((prev: any) => ({
+      ...prev,
+      pdis: nextPdis,
+    }));
+    const targetId =
+      effectiveActiveFichaId === "main"
+        ? userUid
+        : `EXTRA_FICHA_${effectiveActiveFichaId}`;
+    if (targetId && isOnline) {
+      broadcastPdisUpdate(targetId, nextPdis);
+    }
+  };
+
+  const updatePlayerEp = async (
+    p: any,
+    rawNextEp: number,
+    isExtraSheet?: boolean,
+    rawExtraSheetId?: string,
+  ): Promise<{ ok: boolean; error?: string }> => {
+    const decision = resolveMasterEpUpdate({
+      isMaster: isMestreAuth,
+      rawNextEp,
+    });
+    if (!decision.allowed || decision.value === undefined) {
+      return { ok: false, error: decision.error || "Permissão negada." };
+    }
+
+    const nextEp = decision.value;
+    const targetRecordId =
+      isExtraSheet && rawExtraSheetId
+        ? `EXTRA_FICHA_${rawExtraSheetId}`
+        : p.id;
+
+    if (isExtraSheet && rawExtraSheetId) {
+      const previousExtra = extraFichasLatestRef.current.find(
+        (f) => f.id === rawExtraSheetId,
+      );
+      setExtraFichas((prev) =>
+        prev.map((f) =>
+          f.id === rawExtraSheetId
+            ? {
+                ...f,
+                ep: nextEp,
+                last_local_edit: f.synchronized ? Date.now() : undefined,
+              }
+            : f,
+        ),
+      );
+
+      if (previousExtra?.synchronized) {
+        const { last_local_edit, ...pureExtra } = previousExtra;
+        const { error } = await supabase
+          .from("players")
+          .update({
+            data: { ...pureExtra, ep: nextEp },
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", targetRecordId);
+
+        if (error) {
+          console.warn("Erro ao salvar EP da ficha extra:", error.message);
+          setExtraFichas((prev) =>
+            prev.map((f) =>
+              f.id === rawExtraSheetId ? previousExtra : f,
+            ),
+          );
+          return { ok: false, error: "Falha ao salvar EP no servidor." };
+        }
+      }
+    } else {
+      const prevEp = normalizeEpValue(p.ep, 0);
+      setPlayers((current) =>
+        current.map((pl) => (pl.id === p.id ? { ...pl, ep: nextEp } : pl)),
+      );
+
+      if (p.id === userUidRef.current) {
+        authoritativeEpRef.current = nextEp;
+        setMainState((prev: any) => ({ ...prev, ep: nextEp }));
+      }
+
+      const newData = { ...p, ep: nextEp };
+      delete newData.id;
+      delete newData.isExtraSheet;
+      delete newData.rawExtraSheetId;
+
+      const { error } = await supabase
+        .from("players")
+        .update({ data: newData, updated_at: new Date().toISOString() })
+        .eq("id", p.id);
+
+      if (error) {
+        console.warn("Erro ao salvar EP do jogador:", error.message);
+        setPlayers((current) =>
+          current.map((pl) => (pl.id === p.id ? { ...pl, ep: prevEp } : pl)),
+        );
+        if (p.id === userUidRef.current) {
+          authoritativeEpRef.current = prevEp;
+          setMainState((prev: any) => ({ ...prev, ep: prevEp }));
+        }
+        return { ok: false, error: "Falha ao salvar EP no servidor." };
+      }
+    }
+
+    try {
+      globalChannelRef.current?.send({
+        type: "broadcast",
+        event: "ep_update",
+        payload: {
+          playerId: targetRecordId,
+          ep: nextEp,
+        },
+      });
+    } catch (err) {
+      console.warn("Erro ao enviar broadcast ep_update:", err);
+    }
+
+    return { ok: true };
+  };
+
+  const updatePlayerLv = async (
+    p: any,
+    rawNextLv: number,
+    isExtraSheet?: boolean,
+    rawExtraSheetId?: string,
+  ): Promise<{ ok: boolean; error?: string }> => {
+    const targetProfile = normalizeCharacterProfile(p?.profile);
+    const decision = resolveMasterLevelUpdate({
+      isMaster: isMestreAuth,
+      rawNextLv,
+      variables: p?.variables,
+      profile: targetProfile,
+    });
+    if (!decision.allowed || decision.value === undefined) {
+      return { ok: false, error: decision.error || "Permissão negada." };
+    }
+
+    const nextLv = decision.value;
+    const targetRecordId =
+      isExtraSheet && rawExtraSheetId
+        ? `EXTRA_FICHA_${rawExtraSheetId}`
+        : p.id;
+
+    if (isExtraSheet && rawExtraSheetId) {
+      const previousExtra = extraFichasLatestRef.current.find(
+        (f) => f.id === rawExtraSheetId,
+      );
+      setExtraFichas((prev) =>
+        prev.map((f) =>
+          f.id === rawExtraSheetId
+            ? {
+                ...f,
+                lv: nextLv,
+                last_local_edit: f.synchronized ? Date.now() : undefined,
+              }
+            : f,
+        ),
+      );
+
+      if (previousExtra?.synchronized) {
+        const { last_local_edit, ...pureExtra } = previousExtra;
+        const { error } = await supabase
+          .from("players")
+          .update({
+            data: { ...pureExtra, lv: nextLv },
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", targetRecordId);
+
+        if (error) {
+          console.warn("Erro ao salvar LV da ficha extra:", error.message);
+          setExtraFichas((prev) =>
+            prev.map((f) =>
+              f.id === rawExtraSheetId ? previousExtra : f,
+            ),
+          );
+          return { ok: false, error: "Falha ao salvar LV no servidor." };
+        }
+      }
+    } else {
+      const prevLv = normalizeLevel(p.lv, p.variables, targetProfile);
+      setPlayers((current) =>
+        current.map((pl) => (pl.id === p.id ? { ...pl, lv: nextLv } : pl)),
+      );
+
+      if (p.id === userUidRef.current) {
+        authoritativeLvRef.current = nextLv;
+        setMainState((prev: any) => ({ ...prev, lv: nextLv }));
+      }
+
+      const newData = { ...p, lv: nextLv };
+      delete newData.id;
+      delete newData.isExtraSheet;
+      delete newData.rawExtraSheetId;
+
+      const { error } = await supabase
+        .from("players")
+        .update({ data: newData, updated_at: new Date().toISOString() })
+        .eq("id", p.id);
+
+      if (error) {
+        console.warn("Erro ao salvar LV do jogador:", error.message);
+        setPlayers((current) =>
+          current.map((pl) => (pl.id === p.id ? { ...pl, lv: prevLv } : pl)),
+        );
+        if (p.id === userUidRef.current) {
+          authoritativeLvRef.current = prevLv;
+          setMainState((prev: any) => ({ ...prev, lv: prevLv }));
+        }
+        return { ok: false, error: "Falha ao salvar LV no servidor." };
+      }
+    }
+
+    try {
+      globalChannelRef.current?.send({
+        type: "broadcast",
+        event: "lv_update",
+        payload: {
+          playerId: targetRecordId,
+          lv: nextLv,
+        },
+      });
+    } catch (err) {
+      console.warn("Erro ao enviar broadcast lv_update:", err);
+    }
+
+    return { ok: true };
+  };
+
+  const handleDisconnectDefaultSheets = async (): Promise<{
+    removedCount: number;
+    error?: string;
+  }> => {
+    const { data: remoteRows, error: fetchError } = await supabase
+      .from("players")
+      .select("id, data");
+
+    if (fetchError) {
+      return {
+        removedCount: 0,
+        error: `Falha ao consultar fichas conectadas: ${fetchError.message}`,
+      };
+    }
+
+    const candidateRows = [
+      ...(remoteRows || []),
+      ...players.map((p) => ({ id: p.id, name: p.name })),
+    ];
+
+    const idsToDelete = findOcultistaPlayerRecordIds(
+      candidateRows,
+      isSystemRecordId,
+    );
+
+    const extraOcultistas = extraFichas.filter((f) =>
+      isOcultistaSheetName(f.name),
+    );
+    for (const ef of extraOcultistas) {
+      if (ef.synchronized) {
+        const extraId = `EXTRA_FICHA_${ef.id}`;
+        if (!idsToDelete.includes(extraId)) {
+          idsToDelete.push(extraId);
+        }
+      }
+    }
+
+    if (idsToDelete.length > 0) {
+      const { error: deleteError } = await supabase
+        .from("players")
+        .delete()
+        .in("id", idsToDelete);
+
+      if (deleteError) {
+        return {
+          removedCount: 0,
+          error: `Falha ao remover fichas "Ocultista": ${deleteError.message}`,
+        };
+      }
+
+      const deleteSet = new Set(idsToDelete);
+      setPlayers((current) => current.filter((p) => !deleteSet.has(p.id)));
+    }
+
+    if (extraOcultistas.length > 0) {
+      setExtraFichas((prev) =>
+        prev.map((f) =>
+          isOcultistaSheetName(f.name) && f.synchronized
+            ? { ...f, synchronized: false, manualOcultistaSync: false }
+            : f,
+        ),
+      );
+    }
+
+    let disconnectedOwn = 0;
+    if (
+      isOcultistaSheetName(mainState?.name) &&
+      (isOnline || ocultistaManualSync)
+    ) {
+      setOcultistaManualSync(false);
+      setIsOnline(false);
+      setManualSyncFeedback(null);
+      if (userUid && !idsToDelete.includes(userUid)) {
+        const { error: ownDeleteError } = await supabase
+          .from("players")
+          .delete()
+          .eq("id", userUid);
+        if (ownDeleteError) {
+          return {
+            removedCount: idsToDelete.length,
+            error: `Falha ao desconectar ficha padrão local: ${ownDeleteError.message}`,
+          };
+        }
+        disconnectedOwn = 1;
+      }
+    }
+
+    return { removedCount: idsToDelete.length + disconnectedOwn };
   };
 
   const hpPercent =
@@ -2232,230 +4396,352 @@ export default function App() {
     Math.max(0, Math.min(100, (state.sm.current / state.sm.max) * 100)) || 0;
   const icons = ["X", "O", "∆", "□"];
 
+  const hudStatusEffects = useMemo(
+    () => splitStatusEffectsForHud(state.statusEffects || []),
+    [state.statusEffects]
+  );
+
   const renderHud = () => {
-    const activeEffects = normalizeStatusEffects(state.statusEffects);
-    // Inclinações e deslocamentos para os Post-its colados na lateral da logo
-    const postItAngles = [-6.5, 5, -4, 6, -5.5, 4.5];
-    const postItHorizontalShift = [-2, 3, -1, 4, -3, 2];
-
-    const rightEffects =
-      activeEffects.length <= 3
-        ? activeEffects
-        : activeEffects.slice(0, Math.ceil(activeEffects.length / 2));
-    const leftEffects =
-      activeEffects.length <= 3
-        ? []
-        : activeEffects.slice(Math.ceil(activeEffects.length / 2));
-
-    const renderPostIt = (
-      effect: { name: string; color?: string },
-      idx: number,
-    ) => {
-      const color = effect.color || "#ef4444";
-      const angle = postItAngles[idx % postItAngles.length];
-      const shiftX = postItHorizontalShift[idx % postItHorizontalShift.length];
-      return (
-        <div
-          key={effect.name}
-          style={{
-            backgroundColor: color,
-            backgroundImage:
-              "linear-gradient(160deg, rgba(255,255,255,0.24) 0%, rgba(255,255,255,0.04) 45%, rgba(0,0,0,0.28) 100%)",
-            transform: `translateX(${shiftX}px) rotate(${angle}deg)`,
-            boxShadow:
-              "3px 5px 12px rgba(0,0,0,0.85), 0 1px 0 rgba(255,255,255,0.32) inset, 0 -2px 0 rgba(0,0,0,0.3) inset",
-            clipPath:
-              "polygon(0 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%)",
-            textShadow:
-              "1px 1px 0px rgba(0,0,0,0.95), 0 0 4px rgba(0,0,0,0.8)",
-          }}
-          className="relative px-2 sm:px-2.5 pt-1.5 pb-1 min-w-[58px] sm:min-w-[68px] max-w-[88px] sm:max-w-[105px] text-center font-mono text-[9px] sm:text-[11px] font-extrabold uppercase tracking-wider text-white border border-black/60 shrink-0 transition-transform"
-        >
-          {/* Fita adesiva colada no topo do Post-it */}
-          <span
-            className="absolute -top-1 left-1/2 w-6 sm:w-7 h-2 bg-white/35 border border-black/15"
-            style={{
-              transform: "translateX(-50%) rotate(-2deg)",
-              boxShadow: "0 1px 2px rgba(0,0,0,0.35)",
-            }}
-          />
-          {/* Dobra do canto inferior direito */}
-          <span className="absolute bottom-0 right-0 w-1.5 h-1.5 bg-black/40" />
-          <span className="relative z-10 block leading-tight truncate">
-            {effect.name}
-          </span>
-        </div>
-      );
-    };
+    const { leftEffects, rightEffects } = hudStatusEffects;
+    const activeProfile = normalizeCharacterProfile(state.profile);
 
     return (
       <div className="hud-container relative pointer-events-auto">
-        {/* Bloco central da Logo com Post-its nas laterais */}
-        <div className="relative flex items-center justify-center w-full mx-auto">
-          {leftEffects.length > 0 && (
-            <div
-              className="absolute left-1 sm:left-4 md:left-8 lg:left-12 top-1/2 -translate-y-1/2 flex flex-col items-center sm:items-start gap-1.5 sm:gap-2 z-20 pointer-events-none select-none"
-              aria-label="Status ativos à esquerda"
-            >
-              {leftEffects.map((effect, idx) =>
-                renderPostIt(effect, idx + rightEffects.length),
-              )}
-            </div>
-          )}
+        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1.5 sm:gap-4 w-full px-2 sm:px-4 mb-1">
+          <div className="flex flex-col items-end justify-center gap-3 min-w-0">
+            {leftEffects.map((eff, idx) => (
+              <StatusPostIt key={eff.id} effect={eff} index={idx} compact />
+            ))}
+          </div>
 
-          <img
-            className="eye-logo"
-            src={demologiaLogoUrl}
-            alt={isRlMode ? "Símbolo Real L" : "Símbolo Demologia"}
-          />
-
-          {rightEffects.length > 0 && (
-            <div
-              className="absolute right-1 sm:right-4 md:right-8 lg:right-12 top-1/2 -translate-y-1/2 flex flex-col items-center sm:items-end gap-1.5 sm:gap-2 z-20 pointer-events-none select-none"
-              aria-label="Status ativos à direita"
-            >
-              {rightEffects.map((effect, idx) => renderPostIt(effect, idx))}
-            </div>
-          )}
-        </div>
-
-        <div className="status-numbers relative">
-          <div className="relative flex flex-col items-center w-full z-10">
-            <input
-              className="bg-transparent text-white font-bold text-center text-[29px] sm:text-[35px] md:text-[41px] uppercase outline-none w-full drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)] px-2"
-              style={{
-                WebkitTextStroke: "2px #000000",
-                paintOrder: "stroke fill",
-                textShadow:
-                  "-2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000, -2px 0 0 #000, 2px 0 0 #000, 0 -2px 0 #000, 0 2px 0 #000, 0 3px 6px rgba(0,0,0,0.95)",
-                marginBottom: "0px",
-                zIndex: 10,
-              }}
-              value={state.name || ""}
-              onChange={(e) =>
-                setState((prev: any) => ({ ...prev, name: e.target.value }))
+          <div className="shrink-0 flex flex-col items-center justify-center gap-1">
+            {(effectiveTabletopBranding.campaignIcon || effectiveTabletopBranding.seasonSubtitle) && (
+              <div
+                data-testid="hud-campaign-banner"
+                className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-[#0e0e13]/85 border border-[#2a2a36] text-[9px] font-mono uppercase tracking-[0.18em] text-[#c7c8d6] max-w-[220px]"
+              >
+                {effectiveTabletopBranding.campaignIcon && (
+                  <img
+                    src={effectiveTabletopBranding.campaignIcon}
+                    alt="Ícone da campanha"
+                    onError={(e) => {
+                      e.currentTarget.style.display = "none";
+                    }}
+                    className="w-3.5 h-3.5 object-cover shrink-0"
+                  />
+                )}
+                <span className="truncate">
+                  {effectiveTabletopBranding.seasonSubtitle || effectiveTabletopBranding.headerTitle}
+                </span>
+              </div>
+            )}
+            <img
+              className="eye-logo"
+              src={effectiveTabletopBranding.secondaryLogo}
+              alt={
+                effectiveTabletopBranding.headerTitle !== "Carnamal"
+                  ? `Símbolo ${effectiveTabletopBranding.headerTitle}`
+                  : "Símbolo Carnamal"
               }
-              placeholder="NOME"
+              onError={(e) => {
+                if (e.currentTarget.src !== DEMOLOGIA_LOGO_URL) {
+                  e.currentTarget.src = DEMOLOGIA_LOGO_URL;
+                }
+              }}
+              decoding="async"
             />
           </div>
-        </div>
 
-        <div className="status-bars">
-          {/* Barra de HP (sempre visível) */}
-          <div className="bar-wrapper">
-            <div
-              className="bar-fill hp-fill"
-              style={{ width: `${hpPercent}%` }}
-            ></div>
-          </div>
-          <div className="status-inputs">
-            <span>
-              HP:{" "}
-              <MestreStatInput
-                value={state.hp.current}
-                className="w-12 bg-transparent border-none text-white text-center font-bold font-mono outline-none"
-                onSave={(val) => updateStat("hp", "current", val)}
-                ariaLabel="Editar Vida Atual"
-                title="Editar Vida Atual (digite um número ou use +, -, * como: +20, -15, *2)"
-              />{" "}
-              /{" "}
-              <MestreStatInput
-                value={state.hp.max}
-                className="w-12 bg-transparent border-none text-white text-center font-bold font-mono outline-none"
-                onSave={(val) => updateStat("hp", "max", val)}
-                placeholder="Max HP"
-                ariaLabel="Editar Vida Máxima"
-                title="Editar Vida Máxima"
+          <div className="flex flex-col items-start justify-center gap-3 min-w-0">
+            {rightEffects.map((eff, idx) => (
+              <StatusPostIt
+                key={eff.id}
+                effect={eff}
+                index={idx + leftEffects.length}
+                compact
               />
-            </span>
+            ))}
           </div>
-
-          {/* Modo Demologia: Apenas barra de PE */}
-          {!isRlMode && (
-            <>
-              <div className="bar-wrapper mt-2 sm:mt-2.5">
-                <div
-                  className="bar-fill pe-fill"
-                  style={{ width: `${pePercent}%` }}
-                ></div>
-              </div>
-              <div className="status-inputs">
-                <span>
-                  PE:{" "}
-                  <MestreStatInput
-                    value={state.pe.current}
-                    className="w-12 bg-transparent border-none text-white text-center font-bold font-mono outline-none"
-                    onSave={(val) => updateStat("pe", "current", val)}
-                    ariaLabel="Editar Energia Atual"
-                    title="Editar Energia Atual (digite um número ou use +, -, * como: +20, -15, *2)"
-                  />{" "}
-                  /{" "}
-                  <MestreStatInput
-                    value={state.pe.max}
-                    className="w-12 bg-transparent border-none text-white text-center font-bold font-mono outline-none"
-                    onSave={(val) => updateStat("pe", "max", val)}
-                    placeholder="Max PE"
-                    ariaLabel="Editar Energia Máxima"
-                    title="Editar Energia Máxima"
-                  />
-                </span>
-              </div>
-            </>
-          )}
-
-          {/* Modo Real L: Apenas barra de SM (Sanidade Mental) */}
-          {isRlMode && (
-            <>
-              <div className="bar-wrapper mt-2 sm:mt-2.5">
-                <div
-                  className="bar-fill sm-fill"
-                  style={{ width: `${smPercent}%` }}
-                  title={`Sanidade Mental: ${state.sm.current}/${state.sm.max}`}
-                ></div>
-              </div>
-              <div className="status-inputs">
-                <span title="Sanidade Mental">
-                  SM:{" "}
-                  <MestreStatInput
-                    value={state.sm.current}
-                    className="w-12 bg-transparent border-none text-white text-center font-bold font-mono outline-none"
-                    onSave={(val) => updateStat("sm", "current", val)}
-                    ariaLabel="Editar Sanidade Atual"
-                    title="Editar Sanidade Atual (digite um número ou use +, -, * como: +20, -15, *2)"
-                  />{" "}
-                  /{" "}
-                  <MestreStatInput
-                    value={state.sm.max}
-                    className="w-12 bg-transparent border-none text-white text-center font-bold font-mono outline-none"
-                    onSave={(val) => updateStat("sm", "max", val)}
-                    placeholder="Max SM"
-                    ariaLabel="Editar Sanidade Máxima"
-                    title="Editar Sanidade Máxima"
-                  />
-                </span>
-              </div>
-            </>
-          )}
         </div>
+        <div className="status-numbers relative">
+        <input
+          className="character-name-input bg-transparent text-white font-bold text-center text-[29px] sm:text-[35px] md:text-[41px] uppercase outline-none w-full px-2"
+          style={{
+            zIndex: 10,
+          }}
+          value={state.name || ""}
+          onChange={(e) => {
+            const newName = e.target.value;
+            if (activeFichaId === "main" && isOcultistaSheetName(newName)) {
+              setOcultistaManualSync(false);
+            }
+            setManualSyncFeedback(null);
+            setState((prev: any) => ({ ...prev, name: newName }));
+          }}
+          placeholder="NOME"
+        />
+        <div
+          data-testid="sheet-ep-lv-row"
+          className="-mt-1 mb-1.5 inline-flex items-center justify-center gap-3 leading-none px-3 py-1 bg-[#0b0b0e]/80 border border-[#8f171c]/55 shadow-[0_2px_10px_rgba(0,0,0,0.6)]"
+        >
+          <div
+            data-testid="sheet-ep-indicator"
+            className="pointer-events-none select-none cursor-default inline-flex items-baseline justify-center gap-1.5 font-mono text-[11px] sm:text-[12px] font-bold uppercase tracking-[0.2em] leading-none [text-shadow:0_1px_2px_rgba(0,0,0,0.85)]"
+          >
+            <span className="text-[#ef4444]">EP</span>
+            <span className="text-[#f4f4f5] tabular-nums">{normalizeEpValue(state.ep, 0)}%</span>
+          </div>
+          <span
+            aria-hidden="true"
+            className="pointer-events-none select-none font-mono text-[10px] text-[#6a6a78] leading-none"
+          >
+            |
+          </span>
+          <SheetLevelControl
+            lv={normalizeLevel(state.lv, state.variables, activeProfile)}
+            variables={state.variables}
+            profile={activeProfile}
+            isMaster={isMestreAuth}
+            onChangeLv={isMestreAuth ? updateLevel : undefined}
+            isRlMode={isRlMode}
+          />
+        </div>
+        {!isRlMode ? (
+          <>
+            <div className={`hp-text z-0 ${state.ultimoSuspiro.status === "dead" ? "hp-text-dead" : ""}`}>
+              <span>
+                {state.hp.current}/{state.hp.max}
+              </span>
+              HP
+            </div>
+            <div className="pe-text z-0">
+              <span>
+                {state.pe.current}/{state.pe.max}
+              </span>
+              PE
+            </div>
+          </>
+        ) : (
+          <>
+            <div className={`hp-text z-0 ${state.ultimoSuspiro.status === "dead" ? "hp-text-dead" : ""}`}>
+              <span>
+                {state.hp.current}/{state.hp.max}
+              </span>
+              HP
+            </div>
+            <div className="sm-text sn-text z-0" title="Sanidade Mental (SM)">
+              <span>
+                {state.sm.current}/{state.sm.max}
+              </span>
+              SM
+            </div>
+          </>
+        )}
       </div>
+
+      <div className="status-bars">
+        {/* Barra de HP (sempre visível; fica totalmente cinza em MORTE DEFINITIVA 3/3) */}
+        <div
+          data-testid="sheet-hp-bar-wrapper"
+          data-ultimo-suspiro={state.ultimoSuspiro.status}
+          className={`bar-wrapper ${state.ultimoSuspiro.status === "dead" ? "hp-bar-dead" : ""}`}
+        >
+          <div
+            className={`bar-fill hp-fill ${state.ultimoSuspiro.status === "dead" ? "hp-fill-dead" : ""}`}
+            style={{
+              transform: `scaleX(${
+                state.ultimoSuspiro.status === "dead"
+                  ? 1
+                  : Math.max(0, Math.min(1, (hpPercent || 0) / 100))
+              }) translateZ(0)`,
+            }}
+          ></div>
+        </div>
+        <div className="status-inputs gap-2 flex-wrap">
+          <span className={state.ultimoSuspiro.status === "dead" ? "text-[#71717a]" : undefined}>
+            HP:{" "}
+            <MestreStatInput
+              value={state.hp.current}
+              disabled={state.ultimoSuspiro.status === "dead"}
+              className={`w-12 bg-transparent border-none text-center font-bold font-mono outline-none ${
+                state.ultimoSuspiro.status === "dead"
+                  ? "text-[#71717a] cursor-not-allowed"
+                  : "text-white"
+              }`}
+              onSave={(val) => updateStat("hp", "current", val)}
+              ariaLabel="Editar Vida Atual"
+              title={
+                state.ultimoSuspiro.status === "dead"
+                  ? "Morte Definitiva (3/3) — apenas o Mestre pode reviver"
+                  : "Editar Vida Atual (digite um número ou use +, -, * como: +20, -15, *2)"
+              }
+            />{" "}
+            /{" "}
+            <MestreStatInput
+              value={state.hp.max}
+              className="w-12 bg-transparent border-none text-white text-center font-bold font-mono outline-none"
+              onSave={(val) => updateStat("hp", "max", val)}
+              placeholder="Max HP"
+              ariaLabel="Editar Vida Máxima"
+              title="Editar Vida Máxima"
+            />
+          </span>
+
+          <UltimoSuspiroBadge
+            ultimoSuspiro={state.ultimoSuspiro}
+            canInteract={
+              canTriggerSurvivalTest(
+                state.ultimoSuspiro,
+                effectiveActiveFichaId === "main" || isMestreAuth,
+              )
+            }
+            onTriggerTest={() => setIsUltimoSuspiroModalOpen(true)}
+          />
+        </div>
+
+        {isMestreAuth && state.ultimoSuspiro.status !== "alive" && (
+          <MasterUltimoSuspiroControls
+            ultimoSuspiro={state.ultimoSuspiro}
+            maxHp={state.hp.max}
+            characterName={state.name || "Personagem"}
+            isMaster={isMestreAuth}
+            compact
+            onAdvanceTurn={() => {
+              const isExtra = effectiveActiveFichaId !== "main";
+              const targetPlayer = isExtra
+                ? extraFichas.find((f) => f.id === effectiveActiveFichaId) || state
+                : { ...mainState, id: userUidRef.current };
+              handleMasterAdvanceUltimoSuspiroTurn(
+                targetPlayer,
+                isExtra,
+                isExtra ? effectiveActiveFichaId : undefined,
+              );
+            }}
+            onFinalizeDeath={() => {
+              const isExtra = effectiveActiveFichaId !== "main";
+              const targetPlayer = isExtra
+                ? extraFichas.find((f) => f.id === effectiveActiveFichaId) || state
+                : { ...mainState, id: userUidRef.current };
+              handleMasterFinalizeUltimoSuspiroDeath(
+                targetPlayer,
+                isExtra,
+                isExtra ? effectiveActiveFichaId : undefined,
+              );
+            }}
+            onRevive={(targetHp) => {
+              const isExtra = effectiveActiveFichaId !== "main";
+              const targetPlayer = isExtra
+                ? extraFichas.find((f) => f.id === effectiveActiveFichaId) || state
+                : { ...mainState, id: userUidRef.current };
+              handleMasterRevivePlayer(
+                targetPlayer,
+                targetHp,
+                isExtra,
+                isExtra ? effectiveActiveFichaId : undefined,
+              );
+            }}
+          />
+        )}
+
+        {/* Modo Demologia: Apenas barra de PE */}
+        {!isRlMode && (
+          <>
+            <div className="bar-wrapper mt-2 sm:mt-2.5">
+              <div
+                className="bar-fill pe-fill"
+                style={{
+                  transform: `scaleX(${Math.max(0, Math.min(1, (pePercent || 0) / 100))}) translateZ(0)`,
+                }}
+              ></div>
+            </div>
+            <div className="status-inputs">
+              <span>
+                PE:{" "}
+                <MestreStatInput
+                  value={state.pe.current}
+                  className="w-12 bg-transparent border-none text-white text-center font-bold font-mono outline-none"
+                  onSave={(val) => updateStat("pe", "current", val)}
+                  ariaLabel="Editar Energia Atual"
+                  title="Editar Energia Atual (digite um número ou use +, -, * como: +20, -15, *2)"
+                />{" "}
+                /{" "}
+                <MestreStatInput
+                  value={state.pe.max}
+                  className="w-12 bg-transparent border-none text-white text-center font-bold font-mono outline-none"
+                  onSave={(val) => updateStat("pe", "max", val)}
+                  placeholder="Max PE"
+                  ariaLabel="Editar Energia Máxima"
+                  title="Editar Energia Máxima"
+                />
+              </span>
+            </div>
+          </>
+        )}
+
+        {/* Modo Real L: Apenas barra de SM (Sanidade Mental) */}
+        {isRlMode && (
+          <>
+            <div className="bar-wrapper mt-2 sm:mt-2.5">
+              <div
+                className="bar-fill sm-fill"
+                style={{
+                  transform: `scaleX(${Math.max(0, Math.min(1, (smPercent || 0) / 100))}) translateZ(0)`,
+                }}
+                title={`Sanidade Mental: ${state.sm.current}/${state.sm.max}`}
+              ></div>
+            </div>
+            <div className="status-inputs">
+              <span title="Sanidade Mental">
+                SM:{" "}
+                <MestreStatInput
+                  value={state.sm.current}
+                  className="w-12 bg-transparent border-none text-white text-center font-bold font-mono outline-none"
+                  onSave={(val) => updateStat("sm", "current", val)}
+                  ariaLabel="Editar Sanidade Atual"
+                  title="Editar Sanidade Atual (digite um número ou use +, -, * como: +20, -15, *2)"
+                />{" "}
+                /{" "}
+                <MestreStatInput
+                  value={state.sm.max}
+                  className="w-12 bg-transparent border-none text-white text-center font-bold font-mono outline-none"
+                  onSave={(val) => updateStat("sm", "max", val)}
+                  placeholder="Max SM"
+                  ariaLabel="Editar Sanidade Máxima"
+                  title="Editar Sanidade Máxima"
+                />
+              </span>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
     );
   };
 
-  const handleRollAllInitiatives = () => {
-    const syncedExtras = extraFichas
-      .filter((f) => f.synchronized)
-      .map((f) => ({
-        id: `EXTRA_FICHA_${f.id}`,
-        variables: f.variables || {},
-      }));
-    const combined = [...players, ...syncedExtras];
-    const newInits: Record<string, number> = {};
-    combined.forEach((p) => {
-      const roll = Math.floor(Math.random() * 20) + 1;
-      newInits[p.id] = roll;
-    });
-    setInitiatives((prev) => ({ ...prev, ...newInits }));
-  };
+  const handleRollAllInitiatives = useCallback(
+    (explicitSelectedIds?: string[]) => {
+      const syncedExtras = extraFichas
+        .filter((f) => f.synchronized)
+        .map((f) => ({
+          id: `EXTRA_FICHA_${f.id}`,
+          variables: f.variables || {},
+          pdis: normalizePdis(f.pdis, []),
+        }));
+      const combined = [...players, ...syncedExtras];
+      const participantIds = combined.map((p) => p.id);
+      const reconciled = reconcileInitiativeSelection(
+        initiativeFilterRef.current,
+        participantIds,
+      );
+      initiativeFilterRef.current = reconciled;
+      const selectedIds = explicitSelectedIds ?? reconciled.selectedIds;
+      if (selectedIds.length === 0) return;
+
+      const newInits = rollFilteredInitiatives(combined, selectedIds);
+      setInitiatives(newInits);
+    },
+    [players, extraFichas],
+  );
 
   const handleClearChatHistory = () => {
     setShowClearChatModal(true);
@@ -2472,12 +4758,16 @@ export default function App() {
     }
   };
 
-  const handleApplyGameMode = async (target: "all" | string, _newMode: GameMode) => {
-    // Modo Demologia é proibido no Carnamal: força sempre Real L ("rl")
-    const enforcedMode: GameMode = "rl";
+  const handleApplyGameMode = async (
+    target: "all" | string,
+    _newMode: GameMode,
+    options?: { skipTransition?: boolean },
+  ) => {
+    const skipTransition = Boolean(options?.skipTransition);
     const updatedConfig: GameModeConfig = {
-      globalMode: enforcedMode,
+      globalMode: "rl",
       playerModes: {},
+      skipTransition,
     };
 
     setGameModeConfig(updatedConfig);
@@ -2494,7 +4784,7 @@ export default function App() {
         updated_at: new Date().toISOString(),
       });
     } catch (err) {
-      console.warn("Erro ao sincronizar MASTER_STATE com o novo modo:", err);
+      console.warn("Erro ao sincronizar MASTER_STATE com o modo Real L:", err);
     }
 
     if (target !== "all") {
@@ -2503,7 +4793,7 @@ export default function App() {
         if (targetPlayer) {
           const currentData = targetPlayer.data || targetPlayer;
           await supabase.from("players").update({
-            data: { ...currentData, mode: enforcedMode },
+            data: { ...currentData, mode: "rl" },
           }).eq("id", target);
         }
       } catch (err) {
@@ -2523,11 +4813,225 @@ export default function App() {
   };
 
   const handleTogglePlayerMode = (playerId: string) => {
-    // Modo Demologia é proibido no Carnamal: mantém em Real L
     handleApplyGameMode(playerId, "rl");
   };
 
+  const triggerSceneFadeCue = useCallback(
+    (cue: SceneFadeCuePayload) => {
+      globalChannelRef.current
+        ?.send({
+          type: "broadcast",
+          event: "scene_fade",
+          payload: cue,
+        })
+        .catch(() => {});
+
+      runLocalScreenFadeOverlay(cue);
+    },
+    [runLocalScreenFadeOverlay],
+  );
+
+  const handleDeactivateDirectorScene = async () => {
+    cancelActiveTimeline();
+    return sceneDirectorSync.deactivateScene();
+  };
+
+  const handleActivateDirectorScene = async (scene: NarrativeScene) => {
+    cancelActiveTimeline();
+    const result = await sceneDirectorSync.activateScene(scene.id);
+    const schedule = buildExecutionSchedule(scene.timelineNodes || []);
+    const hasOstNodeAtZero = schedule.some(
+      (item) => item.node.type === "ost" && item.executeAtMs === 0,
+    );
+    const hasModeNodeAtZero = schedule.some(
+      (item) => item.node.type === "mode" && item.executeAtMs === 0,
+    );
+
+    if (!hasOstNodeAtZero) {
+      if (scene.linkedTrackUrl === "stop") {
+        musicSync.stop().catch((err) => {
+          console.warn("[SceneDirector] Falha ao parar OST:", err);
+        });
+      } else if (scene.linkedTrackUrl && scene.linkedTrackUrl !== "keep") {
+        const targetTrack =
+          musicSync.getTracks().find((t) => t.url === scene.linkedTrackUrl) ||
+          ostTracks.find((t) => t.url === scene.linkedTrackUrl);
+        if (targetTrack) {
+          musicSync.playTrack(targetTrack).catch((err) => {
+            console.warn("[SceneDirector] Falha ao iniciar OST da cena:", err);
+          });
+        }
+      }
+    }
+
+    if (!hasModeNodeAtZero && scene.targetGameMode !== "keep") {
+      handleApplyGameMode("all", scene.targetGameMode).catch((err) => {
+        console.warn("[SceneDirector] Falha ao aplicar modo da cena:", err);
+      });
+    }
+
+    if (schedule.length > 0) {
+      setRunningTimelineSceneId(scene.id);
+      let maxMs = 0;
+
+      for (const item of schedule) {
+        if (item.executeAtMs > maxMs) maxMs = item.executeAtMs;
+        const tid = window.setTimeout(() => {
+          const { node } = item;
+          if (node.type === "ost") {
+            if (node.params.ostAction === "stop") {
+              const fadeOutSec = clampOstFadeOutSec(node.params.ostFadeOutSeconds);
+              musicSync.stop({ fadeOutSeconds: fadeOutSec }).catch(() => {});
+            } else if (node.params.trackUrl) {
+              const targetTrack =
+                musicSync.getTracks().find((t) => t.url === node.params.trackUrl) ||
+                ostTracks.find((t) => t.url === node.params.trackUrl);
+              if (targetTrack) {
+                musicSync.playTrack(targetTrack).catch(() => {});
+              }
+            }
+          } else if (node.type === "sfx" && node.params.effectId) {
+            const effects = musicSync.soundBoard.getSnapshot().effects;
+            const targetFx = effects.find((fx) => fx.id === node.params.effectId);
+            if (targetFx) {
+              musicSync.soundBoard.playEffect({
+                ...targetFx,
+                volume: node.params.volume ?? targetFx.volume,
+              });
+            }
+          } else if (node.type === "mode" && node.params.targetMode) {
+            handleApplyGameMode("all", node.params.targetMode, {
+              skipTransition: true,
+            }).catch(() => {});
+          } else if (node.type === "clock" && node.params.clockId) {
+            const act = node.params.clockAction || "advance";
+            const amt = node.params.amount || 1;
+            if (act === "advance") {
+              void sceneDirectorSync.stepClock(node.params.clockId, amt);
+            } else if (act === "regress") {
+              void sceneDirectorSync.stepClock(node.params.clockId, -amt);
+            } else if (act === "reset") {
+              void sceneDirectorSync.clearClockProgress(node.params.clockId);
+            } else if (act === "reveal" || act === "hide") {
+              const found = sceneDirectorSync.masterState.clocks.find(
+                (c) => c.id === node.params.clockId,
+              );
+              const wantVisible = act === "reveal";
+              if (found && found.visibleToPlayers !== wantVisible) {
+                void sceneDirectorSync.toggleClockVisibility(found.id);
+              }
+            }
+          } else if (node.type === "handout" && node.params.handoutId) {
+            if (node.params.handoutAction === "reveal_secret") {
+              void handoutsSync.toggleHandoutSecret(node.params.handoutId);
+            } else {
+              void handoutsSync.updateHandoutVisibility(node.params.handoutId, "all");
+            }
+          } else if (node.type === "fade") {
+            const opacity = node.params.opacity ?? 0.6;
+            const holdSec = node.params.holdSeconds || node.durationSec || 2.5;
+            triggerSceneFadeCue({
+              mode: "dim",
+              opacity,
+              fadeInSec: 0.7,
+              holdSeconds: holdSec,
+              fadeOutSec: 0.7,
+              easingStyle: "quad",
+              easingDirection: "inout",
+            });
+          } else if (node.type === "blackout") {
+            triggerSceneFadeCue({
+              mode: "blackout",
+              opacity: 1,
+              fadeInSec: clampFadeTransitionSec(node.params.fadeInSec, 1),
+              holdSeconds: clampBlackoutHoldSec(node.params.holdSeconds, 2),
+              fadeOutSec: clampFadeTransitionSec(node.params.fadeOutSec, 1),
+              easingStyle: normalizeBlackoutEasingStyle(node.params.easingStyle),
+              easingDirection: normalizeBlackoutEasingDirection(
+                node.params.easingDirection,
+              ),
+            });
+          } else if (node.type === "background") {
+            if (node.params.backgroundAction === "default") {
+              void handleApplySceneBackground({
+                mode: "default",
+                url: null,
+                mediaType: null,
+                name: "",
+              });
+            } else if (node.params.backgroundUrl) {
+              void handleApplySceneBackground({
+                mode: "custom",
+                url: node.params.backgroundUrl,
+                mediaType:
+                  node.params.backgroundMediaType ||
+                  detectBackgroundMediaType(node.params.backgroundUrl),
+                name: node.params.backgroundName || "",
+              });
+            }
+          } else if (node.type === "appearance") {
+            const action = node.params.appearanceAction === "reset" ? "reset" : "preset";
+            void tabletopThemeSync
+              .applyAppearancePreset(action, node.params.appearancePresetId)
+              .then((res) => {
+                if (res.ok && res.clearSceneBackground) {
+                  void handleApplySceneBackground({
+                    mode: "default",
+                    url: null,
+                    mediaType: null,
+                    name: "",
+                  });
+                }
+              });
+          }
+        }, item.executeAtMs);
+        timelineTimersRef.current.push(tid);
+      }
+
+      const endTid = window.setTimeout(() => {
+        setRunningTimelineSceneId((curr) => (curr === scene.id ? null : curr));
+      }, maxMs + 400);
+      timelineTimersRef.current.push(endTid);
+    }
+
+    return result;
+  };
+
+  const handleNotifyCombatTurn = useCallback(
+    (participant: any, round: number) => {
+      if (!participant || participant.isExtraSheet || !participant.id) return;
+      globalChannelRef.current
+        ?.send({
+          type: "broadcast",
+          event: "turn_notify",
+          payload: {
+            targetPlayerId: participant.id,
+            characterName: participant.name || "Agente",
+            round,
+          },
+        })
+        .catch(() => {});
+    },
+    [],
+  );
+
+  // Active-scene popup removed for players; overlay renders strictly for public Tension Clocks
+  const showPlayerSceneOverlay =
+    (currentPage === "ficha" ||
+      currentPage === "ficha_extra" ||
+      currentPage === "oraculo" ||
+      currentPage === "handouts") &&
+    sceneDirectorSync.publicState.visibleClocks.length > 0;
+
   return (
+    <MotionConfig
+      reducedMotion={
+        playerSettings.reducedMotion ||
+        tabletopThemeSync.customization.interfaceStyle.animationIntensity === "reduced"
+          ? "always"
+          : "user"
+      }
+    >
     <div id="app" className="relative min-h-screen">
       {!ostAudioAccepted && (
         <button
@@ -2539,37 +5043,120 @@ export default function App() {
           className="fixed inset-0 z-[9998] w-full h-[100dvh] bg-transparent border-none outline-none opacity-0 cursor-default select-none touch-manipulation"
         />
       )}
-      <div 
-        id="app-bg"
-        className="fixed inset-0 z-0 pointer-events-none"
-        style={{
-          ...(customStyle.backgroundUrl
-            ? {
-                backgroundImage: isVideoBackground(customStyle.backgroundUrl)
-                  ? "none"
-                  : customStyle.backgroundFade !== undefined
-                    ? `linear-gradient(rgba(0,0,0,${customStyle.backgroundFade / 100}), rgba(0,0,0,${customStyle.backgroundFade / 100})), url(${customStyle.backgroundUrl})`
-                    : `url(${customStyle.backgroundUrl})`,
-                backgroundSize: "cover",
-                backgroundPosition: "center",
-                transition: `background-image 0.5s ease-in-out, transform ${cutsceneState?.active ? (cutsceneState.duration || 6) + 's ease-out' : '1s ease-out'}`,
-              }
-            : {
-                backgroundImage: `url('/carnamal_bg.svg')`,
-                backgroundSize: "100% 100%",
-                backgroundPosition: "center",
-                backgroundRepeat: "no-repeat",
-                backgroundColor: '#1a0c0a',
-                transition: `background-image 0.5s ease-in-out, transform ${cutsceneState?.active ? (cutsceneState.duration || 6) + 's ease-out' : '1s ease-out'}`,
-              }),
-          transform: cutsceneState?.active ? `scale(${cutsceneState.zoom || 1}) translateZ(0)` : 'translateZ(0)',
-          willChange: 'transform',
-          backfaceVisibility: 'hidden',
-        }}
-      />
+      {(() => {
+        const hasSceneBg = Boolean(customStyle.backgroundUrl);
+        const themeBg = tabletopThemeSync.customization.background;
+        const hasThemeMediaBg = !hasSceneBg && Boolean(themeBg?.url);
+        const activeBgUrl = hasSceneBg
+          ? customStyle.backgroundUrl!
+          : hasThemeMediaBg
+            ? themeBg.url
+            : null;
+        const hasCustomBg = Boolean(activeBgUrl);
+        const resolvedBgMediaType = hasSceneBg
+          ? customStyle.backgroundMediaType ||
+            (isVideoBackground(customStyle.backgroundUrl)
+              ? "video"
+              : detectBackgroundMediaType(customStyle.backgroundUrl))
+          : hasThemeMediaBg
+            ? themeBg.mediaType === "default"
+              ? detectBackgroundMediaType(themeBg.url)
+              : themeBg.mediaType
+            : "default";
+        const isVideoBg =
+          hasCustomBg &&
+          (resolvedBgMediaType === "video" || isVideoBackground(activeBgUrl));
+        const activeOverlayOpacity = hasSceneBg
+          ? customStyle.backgroundFade !== undefined
+            ? customStyle.backgroundFade
+            : 0
+          : hasThemeMediaBg
+            ? themeBg.overlayOpacity
+            : 0;
+        const isThemeColorActive =
+          tabletopThemeSync.customization.colors.background !== "#0b0b0d" ||
+          tabletopThemeSync.customization.colors.primary !== "#8f171c";
+
+        return (
+          <div
+            id="app-bg"
+            data-bg-mode={hasCustomBg ? "custom" : "default"}
+            data-bg-source={hasSceneBg ? "scene" : hasThemeMediaBg ? "customization" : "default"}
+            data-bg-media-type={resolvedBgMediaType}
+            className="fixed inset-0 z-0 pointer-events-none overflow-hidden"
+            style={{
+              ...(hasCustomBg
+                ? {
+                    backgroundColor: tabletopThemeSync.customization.colors.background || "#060609",
+                    transition: `transform ${cutsceneState?.active ? (cutsceneState.duration || 6) + "s ease-out" : "1s ease-out"}`,
+                  }
+                : activeMode === "rl"
+                  ? {
+                      backgroundImage: `url('/fundo.svg')`,
+                      backgroundSize: "100% 100%",
+                      backgroundPosition: "center",
+                      backgroundRepeat: "no-repeat",
+                      backgroundColor: "#350306",
+                      transition: cutsceneState?.active
+                        ? `transform ${cutsceneState.duration || 6}s ease-out`
+                        : undefined,
+                    }
+                  : isThemeColorActive
+                    ? {
+                        backgroundImage: `radial-gradient(ellipse 90% 55% at 50% -12%, var(--ct-primary-soft, rgba(181, 42, 48, 0.14)) 0%, transparent 70%)`,
+                        backgroundColor: tabletopThemeSync.customization.colors.background,
+                      }
+                    : {
+                        backgroundImage: `radial-gradient(ellipse 95% 55% at 50% -12%, rgba(181, 42, 48, 0.16) 0%, rgba(110, 14, 20, 0.08) 35%, rgba(11, 11, 14, 0) 70%), radial-gradient(ellipse 70% 45% at 85% 95%, rgba(143, 23, 28, 0.08) 0%, transparent 60%), linear-gradient(180deg, #0e0d12 0%, #0a0a0d 35%, #070709 100%)`,
+                        backgroundColor: "#070709",
+                      }),
+              transform: cutsceneState?.active
+                ? `scale(${cutsceneState.zoom || 1}) translateZ(0)`
+                : "translateZ(0)",
+              willChange: cutsceneState?.active ? "transform" : "auto",
+            }}
+          >
+            {hasCustomBg &&
+              activeBgUrl &&
+              (isVideoBg ? (
+                <video
+                  key={activeBgUrl}
+                  src={activeBgUrl}
+                  autoPlay
+                  loop
+                  muted
+                  playsInline
+                  data-testid="app-bg-video"
+                  onLoadedData={(e) => {
+                    e.currentTarget.play().catch(() => {});
+                  }}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <img
+                  key={activeBgUrl}
+                  src={activeBgUrl}
+                  alt=""
+                  aria-hidden="true"
+                  data-testid="app-bg-image"
+                  className="w-full h-full object-cover"
+                />
+              ))}
+            {hasCustomBg && activeOverlayOpacity > 0 && (
+              <div
+                className="absolute inset-0 transition-opacity duration-500"
+                style={{
+                  backgroundColor: `rgba(0,0,0,${activeOverlayOpacity / 100})`,
+                }}
+              />
+            )}
+          </div>
+        );
+      })()}
+      <AnimatePresence>
       {supabaseConfigError && (
-        <div className="fixed inset-0 modal-backdrop-blur z-[9999] flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-[#111]/95 border-2 border-blood-red/60 rounded-none max-w-2xl w-full p-6 md:p-8 shadow-[0_0_50px_rgba(255,0,0,0.3)] relative my-8 animate-sheet-up">
+        <MotionModalBackdrop className="fixed inset-0 z-[9999] flex items-center justify-center p-4 overflow-y-auto">
+          <MotionSheetPanel className="bg-[#111]/95 border-2 border-blood-red/60 rounded-none max-w-2xl w-full p-6 md:p-8 shadow-[0_0_50px_rgba(255,0,0,0.3)] relative my-8">
             <button
               onClick={() => setSupabaseConfigError(null)}
               className="absolute top-4 right-4 text-gray-500 hover:text-white bg-white/5 hover:bg-white/10 p-2 rounded-full transition-all cursor-pointer"
@@ -2611,65 +5198,33 @@ export default function App() {
                   <li>Copie e cole todo o código SQL abaixo no painel:</li>
                 </ol>
                 <div className="relative group mt-2 mb-3">
-                  <pre className="text-[10px] text-gray-300 font-mono bg-black/60 p-3 rounded-none border border-[#222] overflow-x-auto max-h-[220px] whitespace-pre select-all">
-{`-- 1. Tabela principal (fichas, chat, grid, caderno e estado do mestre)
+                  <pre className="text-[10px] text-gray-300 font-mono bg-black/60 p-3 rounded-none border border-[#222] overflow-x-auto max-h-[180px] whitespace-pre select-all">
+{`-- 1. Criar a tabela principal (use supabase_setup_completo.sql para o setup completo)
 CREATE TABLE IF NOT EXISTS public.players (
     id TEXT PRIMARY KEY,
-    data JSONB DEFAULT '{}'::jsonb,
-    updated_at TIMESTAMPTZ DEFAULT now()
-);
-
--- 2. Tabelas do Sistema Sincronizado de Música (OST)
-CREATE TABLE IF NOT EXISTS public.playback_state (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    room_id TEXT NOT NULL UNIQUE,
-    track_url TEXT,
-    started_at TIMESTAMPTZ,
-    is_playing BOOLEAN NOT NULL DEFAULT false,
-    paused_position FLOAT NOT NULL DEFAULT 0,
-    volume FLOAT NOT NULL DEFAULT 1.0,
-    loop BOOLEAN NOT NULL DEFAULT false,
+    data JSONB NOT NULL DEFAULT '{}'::jsonb,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE public.players ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT now();
+ALTER TABLE public.players REPLICA IDENTITY FULL;
 
-CREATE TABLE IF NOT EXISTS public.tracks (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    room_id TEXT NOT NULL,
-    name TEXT NOT NULL,
-    url TEXT NOT NULL,
-    source TEXT NOT NULL CHECK (source IN ('upload', 'link')),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
--- 3. Função RPC de relógio do servidor
-CREATE OR REPLACE FUNCTION public.server_now()
-RETURNS TIMESTAMPTZ LANGUAGE sql STABLE AS $$
-    SELECT clock_timestamp();
-$$;
-
--- 4. Habilitar RLS e Políticas Públicas
+-- 2. Habilitar o RLS (Row Level Security)
 ALTER TABLE public.players ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.playback_state ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.tracks ENABLE ROW LEVEL SECURITY;
 
-DROP POLICY IF EXISTS "allow_all_players" ON public.players;
-CREATE POLICY "allow_all_players" ON public.players FOR ALL USING (true) WITH CHECK (true);
+-- 3. Remover políticas antigas caso existam
+DROP POLICY IF EXISTS "enable_read_all" ON public.players;
+DROP POLICY IF EXISTS "enable_insert_all" ON public.players;
+DROP POLICY IF EXISTS "enable_update_all" ON public.players;
+DROP POLICY IF EXISTS "enable_delete_all" ON public.players;
 
-DROP POLICY IF EXISTS "allow_all_playback_state" ON public.playback_state;
-CREATE POLICY "allow_all_playback_state" ON public.playback_state FOR ALL USING (true) WITH CHECK (true);
+-- 4. Criar políticas para as fichas e mestre compartilhados
+CREATE POLICY "enable_read_all" ON public.players FOR SELECT USING (true);
+CREATE POLICY "enable_insert_all" ON public.players FOR INSERT WITH CHECK (true);
+CREATE POLICY "enable_update_all" ON public.players FOR UPDATE USING (true);
+CREATE POLICY "enable_delete_all" ON public.players FOR DELETE USING (true);
 
-DROP POLICY IF EXISTS "allow_all_tracks" ON public.tracks;
-CREATE POLICY "allow_all_tracks" ON public.tracks FOR ALL USING (true) WITH CHECK (true);
-
-GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;
-GRANT ALL ON TABLE public.playback_state TO anon, authenticated, service_role;
-GRANT ALL ON TABLE public.tracks TO anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.server_now() TO anon, authenticated, service_role;
-
--- 5. Bucket Público de Áudio (Storage)
-INSERT INTO storage.buckets (id, name, public)
-VALUES ('audio-tracks', 'audio-tracks', true)
-ON CONFLICT (id) DO UPDATE SET public = true;`}
+-- 5. Garantir permissões de acesso e leitura/escrita pública
+GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
                   </pre>
                 </div>
                 <ol start={4} className="space-y-2 list-decimal list-inside text-xs text-gray-400">
@@ -2745,46 +5300,21 @@ ON CONFLICT (id) DO UPDATE SET public = true;`}
                 Entendi, Usar Offline
               </button>
             </div>
-          </div>
-        </div>
+          </MotionSheetPanel>
+        </MotionModalBackdrop>
       )}
-      {isVideoBackground(customStyle.backgroundUrl) && (
-        <div 
-          className="fixed inset-0 z-[-10] w-full h-full pointer-events-none overflow-hidden bg-black object-cover"
-          style={{
-             transform: cutsceneState?.active ? `scale(${cutsceneState.zoom || 1})` : 'scale(1)',
-             transition: cutsceneState?.active ? `transform ${cutsceneState.duration || 6}s ease-out` : 'transform 1s ease-out'
-          }}
-        >
-          <video
-            src={customStyle.backgroundUrl}
-            autoPlay
-            muted
-            playsInline
-            className="w-full h-full object-cover"
-            onEnded={() => {
-              setCustomStyle((prev: any) => ({ ...prev, backgroundUrl: null }));
-            }}
-          />
-          {customStyle.backgroundFade !== undefined && (
-            <div
-              className="absolute inset-0 transition-opacity duration-500"
-              style={{
-                backgroundColor: `rgba(0,0,0,${customStyle.backgroundFade / 100})`,
-              }}
-            />
-          )}
-        </div>
-      )}
+      </AnimatePresence>
       
-      {/* Fade Block Overlay */}
+      {/* Fade / Blackout Block Overlay */}
       {fadeBlockState !== null && (
-        <div 
-          className={`fixed inset-0 pointer-events-none transition-all ${fadeBlockState.layer === 'Tela' ? 'z-[999]' : 'z-[5]'}`}
+        <div
+          data-testid="scene-fade-overlay"
+          className={`fixed inset-0 bg-black pointer-events-none ${fadeBlockState.layer === 'Tela' ? 'z-[999]' : 'z-[5]'}`}
           style={{
-             backgroundColor: `rgba(0, 0, 0, ${fadeBlockState.active ? fadeBlockState.opacityEnd : fadeBlockState.opacityStart})`,
-             transitionDuration: `${fadeBlockState.duration || 1}s`,
-             transitionTimingFunction: fadeBlockState.fadeStyle === 'Exponencial' ? 'cubic-bezier(0.87, 0, 0.13, 1)' : fadeBlockState.fadeStyle === 'Quad' ? 'cubic-bezier(0.45, 0, 0.55, 1)' : 'linear',
+            opacity: fadeBlockState.opacity ?? 0,
+            transitionProperty: "opacity",
+            transitionDuration: `${fadeBlockState.transitionDurationSec ?? 0.7}s`,
+            transitionTimingFunction: fadeBlockState.timingFunction || "linear",
           }}
         />
       )}
@@ -2822,13 +5352,14 @@ ON CONFLICT (id) DO UPDATE SET public = true;`}
 
       <div className={`w-full min-h-[100dvh] transition-opacity duration-700 ${cutsceneState?.active ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
 
+      <AnimatePresence>
       {showUpdateLog && (
-        <div
-          className="fixed inset-0 modal-backdrop-blur z-[250] flex items-end sm:items-center justify-center p-0 sm:p-4"
+        <MotionModalBackdrop
+          className="fixed inset-0 z-[250] flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={() => setShowUpdateLog(false)}
         >
-          <div
-            className="bg-[#0e0e12]/95 border-t sm:border border-[#26262e] rounded-none p-5 sm:p-8 shadow-[0_24px_60px_rgba(0,0,0,0.85)] max-w-xl w-full relative overflow-hidden animate-sheet-up"
+          <MotionSheetPanel
+            className="bg-[#0e0e12]/95 border-t sm:border border-[#26262e] rounded-none p-5 sm:p-8 shadow-[0_24px_60px_rgba(0,0,0,0.85)] max-w-xl w-full relative overflow-hidden"
             style={{ paddingBottom: "max(1.25rem, env(safe-area-inset-bottom, 1.25rem))" }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -2883,47 +5414,49 @@ ON CONFLICT (id) DO UPDATE SET public = true;`}
                 Fechar
               </button>
             </div>
-          </div>
-        </div>
+          </MotionSheetPanel>
+        </MotionModalBackdrop>
       )}
+      </AnimatePresence>
 
       <PasswordAuthModal
         isOpen={showPasswordModal}
         onClose={() => {
           setShowPasswordModal(false);
-          setStayOnFichaAfterAuth(false);
           setPasswordInput("");
           setPasswordError(false);
         }}
         onSuccess={() => {
           setIsMestreAuth(true);
           setShowPasswordModal(false);
-          if (!stayOnFichaAfterAuth) {
-            setCurrentPage("mestre");
-          }
-          setStayOnFichaAfterAuth(false);
+          setCurrentPage("mestre");
           setPasswordInput("");
         }}
       />
 
-      <ModeTransitionEffect activeMode={activeMode} />
+      <ModeTransitionEffect phase={modeFadePhase} />
 
-      <MasterGameModeModal
-        isOpen={showModeModal}
-        onClose={() => setShowModeModal(false)}
-        currentGlobalMode={gameModeConfig.globalMode || "demologia"}
-        playerModes={gameModeConfig.playerModes || {}}
-        players={players}
-        onApplyMode={handleApplyGameMode}
-      />
+      {(showModeModal || hasOpenedModeModal) && (
+        <Suspense fallback={null}>
+          <MasterGameModeModal
+            isOpen={showModeModal}
+            onClose={handleCloseModeModal}
+            currentGlobalMode={gameModeConfig.globalMode || "demologia"}
+            playerModes={gameModeConfig.playerModes || {}}
+            players={players}
+            onApplyMode={handleApplyGameMode}
+          />
+        </Suspense>
+      )}
 
+      <AnimatePresence>
       {playerToKick && (
-        <div
-          className="fixed inset-0 modal-backdrop-blur z-[300] flex items-end sm:items-center justify-center p-0 sm:p-4"
+        <MotionModalBackdrop
+          className="fixed inset-0 z-[300] flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={() => setPlayerToKick(null)}
         >
-          <div
-            className="bg-[#0e0e12]/95 border-t sm:border border-[#26262e] rounded-none p-5 sm:p-8 max-w-sm w-full relative overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.85)] animate-sheet-up"
+          <MotionSheetPanel
+            className="bg-[#0e0e12]/95 border-t sm:border border-[#26262e] rounded-none p-5 sm:p-8 max-w-sm w-full relative overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.85)]"
             style={{ paddingBottom: "max(1.25rem, env(safe-area-inset-bottom, 1.25rem))" }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -2932,14 +5465,29 @@ ON CONFLICT (id) DO UPDATE SET public = true;`}
               <div className="w-10 h-1 bg-[#32323e] rounded-none" />
             </div>
             <h2 className="text-base font-bold text-white uppercase tracking-wider font-mono mb-2">
-              Confirmar Desconexão
+              {playerToKick.isExtraSheet
+                ? "Remover Criatura da Sessão"
+                : "Confirmar Desconexão"}
             </h2>
             <p className="text-xs text-[#8c8c96] font-mono leading-relaxed mb-6 border-b border-[#1c1c24] pb-4">
-              Deseja desconectar a ficha de{" "}
-              <strong className="text-white uppercase font-bold">
-                {playerToKick.name}
-              </strong>{" "}
-              da sessão atual? A ficha poderá se reconectar caso o jogador clique em Conectar.
+              {playerToKick.isExtraSheet ? (
+                <>
+                  Deseja remover o exemplar{" "}
+                  <strong className="text-white uppercase font-bold">
+                    {playerToKick.name}
+                  </strong>{" "}
+                  das Iniciativas da sessão atual? A ficha original na Biblioteca de
+                  Criaturas não será alterada nem excluída.
+                </>
+              ) : (
+                <>
+                  Deseja desconectar a ficha de{" "}
+                  <strong className="text-white uppercase font-bold">
+                    {playerToKick.name}
+                  </strong>{" "}
+                  da sessão atual? A ficha poderá se reconectar caso o jogador clique em Conectar.
+                </>
+              )}
             </p>
 
             <div className="flex gap-2.5">
@@ -2953,26 +5501,41 @@ ON CONFLICT (id) DO UPDATE SET public = true;`}
               <button
                 type="button"
                 onClick={async () => {
-                  const id = playerToKick.id;
+                  const target = playerToKick;
                   setPlayerToKick(null);
-                  await supabase.from("players").delete().eq("id", id);
+                  if (target.isExtraSheet && target.rawExtraSheetId) {
+                    setExtraFichas((prev) =>
+                      prev.filter((f) => f.id !== target.rawExtraSheetId),
+                    );
+                    if (activeFichaId === target.rawExtraSheetId) {
+                      setActiveFichaId("main");
+                    }
+                    await supabase
+                      .from("players")
+                      .delete()
+                      .eq("id", `EXTRA_FICHA_${target.rawExtraSheetId}`);
+                  } else {
+                    await supabase.from("players").delete().eq("id", target.id);
+                  }
                 }}
                 className="flex-1 min-h-[44px] bg-blood-red hover:bg-red-700 active:scale-95 border border-blood-red text-white font-mono text-xs uppercase tracking-wider font-bold py-2.5 px-3 rounded-none transition-all shadow-[0_0_15px_rgba(143,23,28,0.4)] cursor-pointer text-center touch-manipulation"
               >
                 Sim
               </button>
             </div>
-          </div>
-        </div>
+          </MotionSheetPanel>
+        </MotionModalBackdrop>
       )}
+      </AnimatePresence>
 
+      <AnimatePresence>
       {showClearChatModal && (
-        <div
-          className="fixed inset-0 modal-backdrop-blur z-[300] flex items-end sm:items-center justify-center p-0 sm:p-4"
+        <MotionModalBackdrop
+          className="fixed inset-0 z-[300] flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={() => setShowClearChatModal(false)}
         >
-          <div
-            className="bg-[#0e0e12]/95 border-t sm:border border-[#26262e] rounded-none p-5 sm:p-6 max-w-sm w-full relative overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.85)] animate-sheet-up"
+          <MotionSheetPanel
+            className="bg-[#0e0e12]/95 border-t sm:border border-[#26262e] rounded-none p-5 sm:p-6 max-w-sm w-full relative overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.85)]"
             style={{ paddingBottom: "max(1.25rem, env(safe-area-inset-bottom, 1.25rem))" }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -3003,11 +5566,27 @@ ON CONFLICT (id) DO UPDATE SET public = true;`}
                 Sim
               </button>
             </div>
-          </div>
-        </div>
+          </MotionSheetPanel>
+        </MotionModalBackdrop>
       )}
+      </AnimatePresence>
 
-      <div className="flex flex-col lg:flex-row min-h-[100dvh] w-full">
+      <div
+        aria-hidden={Boolean(
+          minigamesSync.activeAssignment ||
+            sessionUtilitiesSync.isPauseActiveForPlayers,
+        )}
+        inert={Boolean(
+          minigamesSync.activeAssignment ||
+            sessionUtilitiesSync.isPauseActiveForPlayers,
+        )}
+        className={`flex flex-col lg:flex-row min-h-[100dvh] w-full ${
+          minigamesSync.activeAssignment ||
+          sessionUtilitiesSync.isPauseActiveForPlayers
+            ? "pointer-events-none select-none"
+            : ""
+        }`}
+      >
         <NavigationSidebar
           currentPage={currentPage}
           setCurrentPage={setCurrentPage}
@@ -3018,9 +5597,11 @@ ON CONFLICT (id) DO UPDATE SET public = true;`}
           setActiveFichaId={setActiveFichaId}
           setShowUpdateLog={setShowUpdateLog}
           gameMode={activeMode}
-          onOpenModeModal={isMestreAuth ? () => setShowModeModal(true) : undefined}
+          onOpenModeModal={isMestreAuth ? handleOpenModeModal : undefined}
           isOnline={isOnline}
-          handoutsBadgeCount={!isMestreAuth ? unreadHandoutsCount : 0}
+          unreadHandoutsCount={handoutsSync.unreadCount}
+          onLogoutMaster={isMestreAuth ? handleLogoutMaster : undefined}
+          customization={tabletopThemeSync.customization}
         />
 
       <main className="flex-1 min-w-0 w-full transition-all min-h-[100dvh] relative z-10 flex flex-col">
@@ -3032,7 +5613,7 @@ ON CONFLICT (id) DO UPDATE SET public = true;`}
             style={{ top: "max(0.75rem, env(safe-area-inset-top, 0.75rem))" }}
             className={`lg:hidden absolute left-3 z-40 w-10 h-10 flex items-center justify-center transition-all duration-150 ease-out active:scale-95 cursor-pointer shadow-md rounded-none touch-manipulation ${
               isRlMode
-                ? "bg-[#1a090c]/95 hover:bg-[#2a0e13] active:bg-[#381218] text-[#ff8085] hover:text-white border border-[#b52a30]/50"
+                ? "bg-[#1a0b0e]/95 hover:bg-[#2a1015] active:bg-[#38141b] text-[#ff9aa0] hover:text-white border border-[#8f171c]/60"
                 : "bg-[#111116]/95 hover:bg-[#1c1c24] active:bg-[#252530] text-[#dedede] hover:text-white border border-[#24242e]"
             }`}
             aria-label="Abrir menu de navegação"
@@ -3042,9 +5623,56 @@ ON CONFLICT (id) DO UPDATE SET public = true;`}
           </button>
         )}
 
+        {showPlayerSceneOverlay && (
+          <PlayerSceneOverlayBar
+            publicState={sceneDirectorSync.publicState}
+            isRlMode={isRlMode}
+          />
+        )}
+
+        <MotionTabSwitch
+          viewKey={currentPage === "ficha_extra" ? `ficha_extra:${activeFichaId}` : currentPage}
+          className="flex-1 flex flex-col w-full min-w-0"
+        >
         {(currentPage === "ficha" || currentPage === "ficha_extra") && (
-        <div className="home-sheet-container animate-tab-fade max-w-7xl mx-auto w-full pt-14 lg:pt-6 pb-32 sm:pb-28 lg:pb-20 px-2.5 sm:px-4 lg:px-6 flex flex-col lg:flex-row gap-3.5 sm:gap-4 lg:gap-6 xl:gap-8 items-start">
-          
+        <div className={`home-sheet-container max-w-7xl mx-auto w-full ${showPlayerSceneOverlay ? "pt-2.5 lg:pt-3" : "pt-14 lg:pt-6"} pb-32 sm:pb-28 lg:pb-20 px-2.5 sm:px-4 lg:px-6 flex flex-col gap-3.5 sm:gap-4 lg:gap-6`}>
+          {currentPage === "ficha_extra" && activeFichaId !== "main" && (
+            <div className="w-full bg-[#0d0d13]/95 border border-[#262634] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 font-mono">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-[10px] uppercase tracking-widest px-1.5 py-0.5 bg-blue-950/50 text-blue-300 border border-blue-500/40 shrink-0">
+                  Ficha Extra
+                </span>
+                <span className="text-xs sm:text-sm font-bold text-white truncate">
+                  {state.name || "Sem Nome"}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage("oraculo")}
+                  className="min-h-[38px] px-3 py-1.5 bg-[#1a090c] hover:bg-[#2c0d12] border border-[var(--op-red)]/50 text-white text-xs uppercase tracking-wider flex items-center gap-1.5 cursor-pointer transition-colors"
+                >
+                  <Dices size={14} />
+                  <span>Rolar Dados & Fórmulas</span>
+                </button>
+                {isMestreAuth && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveFichaId("main");
+                      setCurrentPage("mestre");
+                    }}
+                    className="min-h-[38px] px-3 py-1.5 bg-[#14141c] hover:bg-[#1e1e2a] border border-[#2a2a36] text-[#c4c5d0] hover:text-white text-xs uppercase tracking-wider flex items-center gap-1.5 cursor-pointer transition-colors"
+                  >
+                    <ArrowLeft size={14} />
+                    <span>Mestre</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          <div className="w-full flex flex-col lg:flex-row gap-3.5 sm:gap-4 lg:gap-6 xl:gap-8 items-start">
           {/* Left Column: HUD, Variables, Skills */}
           <div className="flex-1 min-w-0 w-full flex flex-col gap-3.5 sm:gap-4 lg:gap-6">
             <div className="hud-wrapper-box">
@@ -3052,506 +5680,269 @@ ON CONFLICT (id) DO UPDATE SET public = true;`}
             </div>
 
             <div className="section">
-              <div className="section-title">Status e Atributos</div>
-              <div className="var-list flex flex-col gap-2.5">
-                {Object.entries(state.variables).map(([key, value]) => {
-                  const upperKey = key.trim().toUpperCase();
-                  const isStandard = ["VIT", "SAN", "FS", "MT"].includes(upperKey);
-                  const isDiceStat = ["FS", "MT"].includes(upperKey);
-
-                  const statLabels: Record<string, { title: string; desc: string }> = {
-                    VIT: { title: "Vitalidade", desc: "Define Vida Máxima (20 + VIT × 6)" },
-                    SAN: { title: "Sanidade", desc: "Define Sanidade Máxima (30 + SAN × 4)" },
-                    FS: { title: "Físico", desc: "Dado padrão de atributos e ações físicas (1d4 a 1d20)" },
-                    MT: { title: "Mental", desc: "Dado padrão de intelecto e ações mentais (1d4 a 1d20)" },
-                  };
-
-                  const info = statLabels[upperKey] || {
-                    title: "Variável Adicional",
-                    desc: "Atributo customizado do personagem",
-                  };
-
-                  // Coleta modificadores ativos de Perícias para FS (Físico) e MT (Mental)
-                  const activePericiaMods = isDiceStat
-                    ? normalizePericias(state.pericias)
-                        .filter((p) => p.active)
-                        .flatMap((p) => {
-                          const items: { label: string; type: "buff" | "debuff" }[] = [];
-                          const b = upperKey === "FS" ? p.fsBuff : p.mtBuff;
-                          const d = upperKey === "FS" ? p.fsDebuff : p.mtDebuff;
-                          if (b) items.push({ label: `+${b.toUpperCase()} (${p.name})`, type: "buff" });
-                          if (d) items.push({ label: `-${d.toUpperCase()} (${p.name})`, type: "debuff" });
-                          return items;
-                        })
-                    : [];
-
-                  return (
-                    <div
-                      key={key}
-                      className="var-row flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 sm:px-4 sm:py-2.5 bg-[#121118]/85 hover:bg-[#18141d] border border-[#2b2530] hover:border-[#8f171c]/60 rounded-none transition-all shadow-[0_4px_12px_rgba(0,0,0,0.35)]"
-                    >
-                      {/* Lado Esquerdo: Tag do Status e Título/Descrição */}
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="px-2.5 py-1 bg-[#1a0b0e] border border-[#8f171c] text-white font-mono font-bold text-xs uppercase tracking-wider shrink-0 shadow-[0_0_8px_rgba(143,23,28,0.3)]">
-                          {upperKey}
-                        </div>
-
-                        <div className="flex flex-col min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            {isStandard ? (
-                              <span className="text-white font-bold text-xs sm:text-sm uppercase tracking-wide truncate">
-                                {info.title}
-                              </span>
-                            ) : (
+              {(() => {
+                const activeProfile = normalizeCharacterProfile(state.profile);
+                const profileDef = getProfileDefinition(activeProfile);
+                const profileTheme = PROFILE_THEME_MAP[profileDef.id];
+                const currentLv = normalizeLevel(
+                  state.lv,
+                  state.variables,
+                  activeProfile,
+                );
+                const baseAttrLimit = getAttributeLimitForLevel(currentLv);
+                return (
+                  <>
+                    <div className="section-title flex-wrap">
+                      <span>Variáveis de Status</span>
+                      <div className="ml-auto flex items-center gap-2 shrink-0">
+                        {!isRlMode && (
+                          <button
+                            type="button"
+                            data-testid="sheet-profile-button"
+                            data-profile={activeProfile}
+                            onClick={() => setIsProfileModalOpen(true)}
+                            aria-label={`Perfil do personagem: ${profileDef.name} (${getProfileBonusEntries(activeProfile)
+                              .map((b) => `${b.stat} +${b.bonus}`)
+                              .join(" · ")}). Clique para alterar o perfil.`}
+                            title={`Perfil ativo: ${profileDef.name} (${getProfileBonusEntries(activeProfile)
+                              .map((b) => `${b.stat} +${b.bonus}`)
+                              .join(", ")})`}
+                            className={`inline-flex items-center gap-1.5 min-h-[30px] px-2 py-1 text-[10px] sm:text-[11px] font-mono font-bold uppercase tracking-wider border rounded-none cursor-pointer transition-all hover:brightness-125 touch-manipulation ${profileTheme.badgeBg} ${profileTheme.badgeBorder} ${profileTheme.badgeText}`}
+                          >
+                            <ProfileSymbolIcon symbol={profileDef.symbol} size={12} />
+                            <span>{profileDef.name}</span>
+                          </button>
+                        )}
+                        <span
+                          data-testid="status-attr-limit"
+                          className="font-mono text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.16em] text-[#9b9caa] tabular-nums select-none"
+                          title={`Limite base no LV ${currentLv}: 3 + (2 × (${currentLv} - 1)) = ${baseAttrLimit} (+ bônus do perfil ${profileDef.name})`}
+                        >
+                          BASE <span className="text-[#ededed]">{baseAttrLimit}</span>
+                        </span>
+                      </div>
+                    </div>
+                    <div className="flex flex-col gap-2.5">
+                      {Object.entries(state.variables).map(([key, value]) => {
+                        const upperKey = key.trim().toUpperCase();
+                        const isDiceStat = isDiceStatusKey(upperKey);
+                        const diceVal = isDiceStat
+                          ? normalizeCarnamalDie(value, "1d4")
+                          : "1d4";
+                        const numVal = isDiceStat ? 0 : (Number(value) || 0);
+                        const isDefaultStatus = isDefaultStatusKey(key);
+                        const profileBonus = !isRlMode
+                          ? getProfileBonusForStat(key, activeProfile)
+                          : 0;
+                        const statLimit = !isRlMode
+                          ? getAttributeLimitForStat(currentLv, key, activeProfile)
+                          : baseAttrLimit;
+                        const isOverLimit = !isRlMode && !isDiceStat
+                          ? isAttributeOverLimit(numVal, currentLv, key, activeProfile)
+                          : false;
+                        const atMaxLimit = !isDiceStat && numVal >= statLimit;
+                        const activePdiBadges = getActivePdiBadgesForStat(
+                          key,
+                          state.pdis,
+                        );
+                        const statFriendlyLabel =
+                          upperKey === "VIT"
+                            ? "Vitalidade"
+                            : upperKey === "SAN"
+                              ? "Sanidade"
+                              : upperKey === "FS"
+                                ? "Físico"
+                                : upperKey === "MT"
+                                  ? "Mental"
+                                  : "";
+                        return (
+                          <div
+                            key={key}
+                            data-stat-key={key}
+                            data-over-limit={isOverLimit ? "true" : "false"}
+                            data-stat-limit={statLimit}
+                            className={`var-list-row flex items-center justify-between gap-2 sm:gap-3 px-3 py-2 min-h-[48px] border rounded-none transition-colors ${
+                              isOverLimit
+                                ? "bg-[#1c1208]/90 border-amber-500/80"
+                                : isRlMode
+                                  ? "bg-[#150c0e]/90 border-[#8f171c]/45 hover:border-[#b52a30]/75 focus-within:border-[var(--op-red-bright)]"
+                                  : "bg-[#101016]/90 border-[#242430] hover:border-[#343444] focus-within:border-[var(--op-red)]"
+                            }`}
+                          >
+                            <div className="flex-1 min-w-[56px] flex flex-wrap items-center gap-1.5">
                               <input
                                 type="text"
                                 defaultValue={key}
-                                onBlur={(e) => renameVariable(key, e.target.value)}
-                                onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-                                className="bg-transparent text-white font-bold outline-none border-b border-dashed border-white/20 focus:border-[#ef4444] text-xs sm:text-sm uppercase tracking-wide max-w-[140px]"
-                                placeholder="NOME"
-                              />
-                            )}
-                            {isStandard && (
-                              <span className="text-[9px] font-mono uppercase px-1.5 py-0.2 bg-[#8f171c]/20 border border-[#8f171c]/40 text-[#ff8085] shrink-0">
-                                Padrão
-                              </span>
-                            )}
-                            {activePericiaMods.map((mod, mIdx) => (
-                              <span
-                                key={mIdx}
-                                className={`text-[9px] font-mono font-bold uppercase px-1.5 py-0.2 border shrink-0 ${
-                                  mod.type === "buff"
-                                    ? "bg-emerald-950/50 border-emerald-500/50 text-emerald-300"
-                                    : "bg-red-950/50 border-red-500/50 text-red-300"
+                                readOnly={isDefaultStatus}
+                                aria-label={`Nome da variável ${key}`}
+                                title={
+                                  isDefaultStatus
+                                    ? `${statFriendlyLabel || key} — Atributo padrão do sistema`
+                                    : "Clique para renomear variável"
+                                }
+                                className={`w-14 sm:w-auto sm:flex-1 min-w-[40px] bg-transparent font-mono font-bold text-sm uppercase tracking-wider outline-none focus:outline-none focus-visible:outline-none border-b border-transparent py-1 ${
+                                  isOverLimit
+                                    ? "text-amber-300"
+                                    : "text-[var(--op-red-bright)] focus:border-[var(--op-red)]"
                                 }`}
-                              >
-                                {mod.label}
-                              </span>
-                            ))}
-                          </div>
-                          <span className="text-[10px] sm:text-[11px] text-[#8e8d9a] font-mono leading-tight truncate">
-                            {info.desc}
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Lado Direito: Controles (Dado/Rolar para FS e MT, ou Valor Numérico para VIT e SAN) */}
-                      <div className="flex items-center justify-between sm:justify-end gap-2.5 shrink-0 pt-1.5 sm:pt-0 border-t sm:border-t-0 border-white/5">
-                        {isDiceStat ? (
-                          <div className="flex items-center gap-2">
-                            <label className="text-[10px] sm:text-[11px] font-mono text-[#a5a4b2] uppercase font-bold">
-                              Dado:
-                            </label>
-                            <select
-                              value={String(value || "1d4").toLowerCase()}
-                              onChange={(e) => updateVariable(key, e.target.value)}
-                              className="h-8 bg-[#09080c] text-white font-mono font-bold text-xs px-2.5 border border-[#3e1f25] focus:border-[#ef4444] rounded-none outline-none cursor-pointer"
-                              aria-label={`Dado de ${key}`}
-                            >
-                              {DICE_OPTIONS.map((d) => (
-                                <option key={d} value={d} className="bg-[#121118] text-white font-mono">
-                                  {d.toUpperCase()}
-                                </option>
-                              ))}
-                            </select>
-
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleRollStatDie(
-                                  upperKey,
-                                  info.title || upperKey,
-                                  String(value || "1d4"),
-                                )
-                              }
-                              className="h-8 flex items-center gap-1.5 px-3 bg-[#8f171c]/30 hover:bg-[#8f171c] active:scale-95 text-[#ff8c92] hover:text-white border border-[#8f171c]/70 font-mono text-xs font-bold uppercase tracking-wider rounded-none cursor-pointer transition-all shadow-sm touch-manipulation"
-                              title={`Rolar ${info.title || upperKey} (${String(value || "1d4").toUpperCase()})`}
-                            >
-                              <Dices size={13} />
-                              <span>Rolar</span>
-                            </button>
-                          </div>
-                        ) : (
-                          <div className="flex items-center gap-2">
-                            <label className="text-[10px] sm:text-[11px] font-mono text-[#a5a4b2] uppercase font-bold">
-                              Valor:
-                            </label>
-                            <MestreStatInput
-                              value={typeof value === "number" ? value : Number(value) || 0}
-                              onSave={(val) => updateVariable(key, val)}
-                              className="w-14 h-8 bg-[#09080c] text-center text-white font-mono font-bold text-xs border border-[#3e1f25] focus:border-[#ef4444] rounded-none outline-none"
-                            />
-                            {!isStandard && (
-                              <button
-                                type="button"
-                                className="w-8 h-8 flex items-center justify-center bg-transparent hover:bg-red-950/40 text-gray-400 hover:text-red-400 border border-transparent hover:border-red-900/50 rounded-none cursor-pointer transition-colors"
-                                onClick={() => removeVariable(key)}
-                                title={`Remover ${key}`}
-                              >
-                                <X size={14} />
-                              </button>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <button className="btn-add mt-3" onClick={addVariable}>
-                + ADICIONAR STATUS
-              </button>
-            </div>
-
-            {/* No Modo IRL (isRlMode), o Sistema de Perícias fica no lugar dos Tributos */}
-            {isRlMode && (
-              <div className="section">
-                <div className="section-title">
-                  Perícias
-                </div>
-
-                <div className="flex flex-col gap-3">
-                  {normalizePericias(state.pericias).length === 0 ? (
-                    <div className="p-4 bg-[#0e0c12]/80 border border-dashed border-[#332630] text-center text-xs font-mono text-[#8e8d9a]">
-                      Nenhuma perícia atribuída pelo Mestre.
-                    </div>
-                  ) : (
-                    normalizePericias(state.pericias).map((pericia) => {
-                      const isEditingThis =
-                        isMestreAuth && editingPericiaId === pericia.id;
-                      const hasMods =
-                        Boolean(pericia.fsBuff) ||
-                        Boolean(pericia.fsDebuff) ||
-                        Boolean(pericia.mtBuff) ||
-                        Boolean(pericia.mtDebuff);
-
-                      return (
-                        <div key={pericia.id} className="flex flex-col">
-                          {/* Barra da Perícia (no estilo Tributo / Toggle) */}
-                          <div
-                            onClick={() => togglePericia(pericia.id)}
-                            style={
-                              pericia.active
-                                ? {
-                                    background:
-                                      "linear-gradient(135deg, #520917 0%, #8a112e 50%, #a8143c 80%, #5c0b1d 100%)",
-                                    boxShadow:
-                                      "0 8px 24px rgba(168, 20, 60, 0.35), inset 0 1px 0 rgba(255,255,255,0.2)",
-                                  }
-                                : {
-                                    background:
-                                      "linear-gradient(135deg, #141118 0%, #1c1622 60%, #131017 100%)",
-                                  }
-                            }
-                            className={`relative p-3.5 sm:p-4 border transition-all cursor-pointer select-none ${
-                              pericia.active
-                                ? "border-[#ff6b8b]/70 text-white"
-                                : "border-[#2e2633] hover:border-[#5e3244] text-[#d4d2dc]"
-                            }`}
-                          >
-                            <div className="flex items-start justify-between gap-3">
-                              <div className="min-w-0 flex-1">
-                                <div className="flex items-center gap-2 flex-wrap">
-                                  <span
-                                    className="font-mono font-extrabold text-sm sm:text-base uppercase tracking-wider text-white"
-                                    style={{
-                                      textShadow: "1px 1px 0 #000, 0 2px 6px rgba(0,0,0,0.85)",
-                                    }}
-                                  >
-                                    {pericia.name || "Perícia"}
-                                  </span>
-                                </div>
-
-                                <p className="mt-1.5 text-xs sm:text-[13px] text-white/90 font-medium leading-snug">
-                                  "{pericia.desc || "Sem descrição definida"}"
-                                </p>
-
-                                {/* Badges de Buffs e Debuffs em Dados */}
-                                <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                                  {pericia.fsBuff && (
-                                    <span className="px-2 py-0.5 text-[10px] font-mono font-bold uppercase tracking-wider bg-emerald-950/85 border border-emerald-400/70 text-emerald-300">
-                                      Físico (FS): +{pericia.fsBuff.toUpperCase()}
-                                    </span>
-                                  )}
-                                  {pericia.fsDebuff && (
-                                    <span className="px-2 py-0.5 text-[10px] font-mono font-bold uppercase tracking-wider bg-red-950/85 border border-red-400/70 text-red-300">
-                                      Físico (FS): -{pericia.fsDebuff.toUpperCase()}
-                                    </span>
-                                  )}
-                                  {pericia.mtBuff && (
-                                    <span className="px-2 py-0.5 text-[10px] font-mono font-bold uppercase tracking-wider bg-emerald-950/85 border border-emerald-400/70 text-emerald-300">
-                                      Mental (MT): +{pericia.mtBuff.toUpperCase()}
-                                    </span>
-                                  )}
-                                  {pericia.mtDebuff && (
-                                    <span className="px-2 py-0.5 text-[10px] font-mono font-bold uppercase tracking-wider bg-red-950/85 border border-red-400/70 text-red-300">
-                                      Mental (MT): -{pericia.mtDebuff.toUpperCase()}
-                                    </span>
-                                  )}
-                                  {!hasMods && (
-                                    <span className="text-[10px] font-mono text-white/50 italic">
-                                      Sem modificadores de dados configurados
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-
-                              {/* Controles Laterais: Switch visual + Botão Editar (somente Mestre) */}
-                              <div className="flex items-center gap-2 shrink-0">
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    togglePericia(pericia.id);
-                                  }}
-                                  aria-pressed={pericia.active}
-                                  title={
-                                    pericia.active
-                                      ? "Desligar Perícia"
-                                      : "Ligar Perícia"
-                                  }
-                                  className={`w-12 h-6 flex items-center p-0.5 border transition-colors cursor-pointer ${
-                                    pericia.active
-                                      ? "bg-emerald-900/90 border-emerald-400 justify-end"
-                                      : "bg-[#09080c] border-[#3d3546] justify-start"
-                                  }`}
+                                style={{ outline: "none" }}
+                                onBlur={(e) => {
+                                  if (!isDefaultStatus) renameVariable(key, e.target.value);
+                                }}
+                                onKeyDown={(e) =>
+                                  e.key === "Enter" && e.currentTarget.blur()
+                                }
+                              />
+                              {statFriendlyLabel && (
+                                <span className="hidden sm:inline text-[10px] font-mono uppercase tracking-wider text-[#8e8f9e]">
+                                  {statFriendlyLabel}
+                                </span>
+                              )}
+                              {isOverLimit && (
+                                <span
+                                  data-testid={`over-limit-badge-${key}`}
+                                  title={`${key} (${numVal}) está acima do limite atual (${statLimit}) para LV ${currentLv} + ${profileDef.name}.`}
+                                  className="px-1.5 py-0.5 text-[10px] font-mono font-bold uppercase tabular-nums border border-amber-500/75 bg-amber-950/75 text-amber-300 rounded-none leading-none"
                                 >
-                                  <span
-                                    className={`w-4 h-4 transition-transform ${
-                                      pericia.active
-                                        ? "bg-emerald-300 shadow-[0_0_8px_#6ee7b7]"
-                                        : "bg-[#6c6675]"
-                                    }`}
-                                  />
-                                </button>
+                                  ACIMA ({numVal}/{statLimit})
+                                </span>
+                              )}
+                              {activePdiBadges.length > 0 && (
+                                <div className="flex flex-wrap items-center gap-1">
+                                  {activePdiBadges.map((badge) => (
+                                    <span
+                                      key={badge.key}
+                                      title={`PDI ativo: ${badge.pdiName} (${badge.label})`}
+                                      className={`px-1.5 py-0.5 text-[10px] font-mono font-bold tabular-nums border rounded-none leading-none ${
+                                        badge.type === "buff"
+                                          ? "bg-emerald-950/70 border-emerald-700/70 text-emerald-300"
+                                          : "bg-[#260b0f] border-[#7a191f] text-red-300"
+                                      }`}
+                                    >
+                                      {badge.label}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
 
-                                {(isMestreAuth || activeFichaId !== "main") && (
+                            <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+                              {isDiceStat ? (
+                                <>
+                                  <select
+                                    aria-label={`Dado de ${key}`}
+                                    value={diceVal}
+                                    onChange={(e) => updateVariable(key, e.target.value)}
+                                    className="min-w-[74px] min-h-[38px] px-2 bg-[#0a0a0e] border border-[#8f171c]/55 focus:border-[var(--op-red-bright)] text-white text-center font-mono font-bold text-xs sm:text-sm uppercase rounded-none cursor-pointer touch-manipulation"
+                                  >
+                                    {CARNAMAL_DICE_OPTIONS.map((opt) => (
+                                      <option key={opt} value={opt}>
+                                        {opt.toUpperCase()}
+                                      </option>
+                                    ))}
+                                  </select>
                                   <button
                                     type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setEditingPericiaId(
-                                        isEditingThis ? null : pericia.id,
-                                      );
-                                    }}
-                                    className="w-8 h-8 flex items-center justify-center bg-black/50 hover:bg-black/80 text-white/80 hover:text-white border border-white/20 cursor-pointer transition-colors"
-                                    title="Editar Perícia (Mestre)"
+                                    onClick={() =>
+                                      executeRoll(
+                                        upperKey,
+                                        `Teste de ${statFriendlyLabel || upperKey}`,
+                                      )
+                                    }
+                                    title={`Rolar ${upperKey} (${diceVal.toUpperCase()})`}
+                                    aria-label={`Rolar ${key}`}
+                                    className="min-h-[38px] px-3 flex items-center justify-center gap-1.5 bg-[#8f171c] hover:bg-[#b52a30] active:scale-95 text-white border border-[#ff8085]/35 font-mono text-xs font-bold uppercase tracking-wider rounded-none transition-all cursor-pointer touch-manipulation"
                                   >
-                                    <Edit2 size={14} />
+                                    <Dices size={14} />
+                                    <span>Rolar</span>
                                   </button>
-                                )}
-                              </div>
+                                </>
+                              ) : (
+                                <>
+                                  {(() => {
+                                    const defaultFormula = getDefaultAttributeRollFormula(key);
+                                    return (
+                                      <button
+                                        type="button"
+                                        onClick={() => executeRoll(defaultFormula, `Teste de ${key}`)}
+                                        title={`Rolar ${defaultFormula}`}
+                                        aria-label={`Rolar ${defaultFormula}`}
+                                        className="min-w-[36px] min-h-[36px] px-2 flex items-center justify-center bg-[#16161f] hover:bg-[#22222e] text-[#9ca3af] hover:text-white border border-[#262634] rounded-none transition-colors cursor-pointer touch-manipulation"
+                                      >
+                                        <Dices size={14} />
+                                      </button>
+                                    );
+                                  })()}
+
+                                  <button
+                                    type="button"
+                                    onClick={() => updateVariable(key, numVal - 1)}
+                                    aria-label={`Diminuir ${key}`}
+                                    className="min-w-[36px] min-h-[36px] flex items-center justify-center bg-[#16161f] hover:bg-[#22222e] active:scale-95 text-[#9ca3af] hover:text-white border border-[#262634] rounded-none transition-all cursor-pointer touch-manipulation"
+                                  >
+                                    <Minus size={13} />
+                                  </button>
+
+                                  <MestreStatInput
+                                    value={numVal}
+                                    min={0}
+                                    max={Math.max(statLimit, numVal)}
+                                    onSave={(val) => updateVariable(key, val)}
+                                    ariaLabel={`Valor de ${key}`}
+                                    title={
+                                      isOverLimit
+                                        ? `${key} está acima do limite atual (${statLimit} no LV ${currentLv} · ${profileDef.name})`
+                                        : `Valor de ${key} (máx. ${statLimit} no LV ${currentLv}${profileBonus > 0 ? ` · ${profileDef.name} +${profileBonus}` : ""})`
+                                    }
+                                    className={`w-12 min-h-[36px] bg-[#0a0a0e] border text-center font-mono font-bold text-sm outline-none focus:outline-none focus-visible:outline-none rounded-none ${
+                                      isOverLimit
+                                        ? "border-amber-500/80 text-amber-300"
+                                        : "border-[#262634] focus:border-[var(--op-red)] text-white"
+                                    }`}
+                                  />
+
+                                  <button
+                                    type="button"
+                                    disabled={atMaxLimit}
+                                    onClick={() => updateVariable(key, numVal + 1)}
+                                    aria-label={`Aumentar ${key}`}
+                                    title={
+                                      isOverLimit
+                                        ? `Bloqueado: ${key} (${numVal}) está acima do limite (${statLimit}) para LV ${currentLv} · ${profileDef.name}`
+                                        : atMaxLimit
+                                          ? `Limite máximo de ${key} no LV ${currentLv} (${profileDef.name}): ${statLimit}`
+                                          : `Aumentar ${key}`
+                                    }
+                                    className="min-w-[36px] min-h-[36px] flex items-center justify-center bg-[#16161f] hover:bg-[#22222e] active:scale-95 disabled:opacity-35 disabled:cursor-not-allowed text-[#9ca3af] hover:text-white border border-[#262634] rounded-none transition-all cursor-pointer touch-manipulation"
+                                  >
+                                    <Plus size={13} />
+                                  </button>
+
+                                  {!isDefaultStatus && (
+                                    <button
+                                      type="button"
+                                      className="min-w-[34px] min-h-[36px] flex items-center justify-center text-[#686875] hover:text-[var(--op-red-bright)] hover:bg-red-950/25 border border-transparent hover:border-red-900/40 font-mono text-xs font-bold rounded-none transition-colors cursor-pointer touch-manipulation"
+                                      onClick={() => removeVariable(key)}
+                                      title={`Remover ${key}`}
+                                      aria-label={`Remover variável ${key}`}
+                                    >
+                                      X
+                                    </button>
+                                  )}
+                                </>
+                              )}
                             </div>
                           </div>
-
-                          {/* Painel de Edição Exclusivo do Mestre */}
-                          {isEditingThis && (
-                            <div className="bg-[#0e0c13] border-x border-b border-[#8f171c]/70 p-3.5 space-y-3">
-                              <div className="flex items-center justify-between border-b border-white/10 pb-1.5">
-                                <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-[#ff8085]">
-                                  Configuração da Perícia (Mestre)
-                                </span>
-                                <span className="text-[10px] font-mono text-gray-400">
-                                  Dados: 1D4 a 1D20
-                                </span>
-                              </div>
-
-                              <div>
-                                <label className="block text-[10px] font-mono uppercase text-gray-400 mb-1">
-                                  Nome da Perícia
-                                </label>
-                                <input
-                                  type="text"
-                                  className="input-dark !mb-0"
-                                  placeholder="Ex: Ladino"
-                                  value={pericia.name}
-                                  onChange={(e) =>
-                                    updatePericiaField(
-                                      pericia.id,
-                                      "name",
-                                      e.target.value,
-                                    )
-                                  }
-                                />
-                              </div>
-
-                              <div>
-                                <label className="block text-[10px] font-mono uppercase text-gray-400 mb-1">
-                                  Descrição / Condição de Ativação
-                                </label>
-                                <textarea
-                                  className="input-dark !mb-0"
-                                  rows={2}
-                                  placeholder='Ex: Quando nas sombras recebe buffs'
-                                  value={pericia.desc}
-                                  onChange={(e) =>
-                                    updatePericiaField(
-                                      pericia.id,
-                                      "desc",
-                                      e.target.value,
-                                    )
-                                  }
-                                />
-                              </div>
-
-                              {/* Seletores de Buff e Debuff em Dados para Físico e Mental */}
-                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <div className="p-2.5 bg-[#14111a] border border-[#2b2333] space-y-2">
-                                  <div className="text-xs font-mono font-bold uppercase text-white flex items-center justify-between">
-                                    <span>Físico (FS)</span>
-                                    <span className="text-[10px] text-[#ff8085]">
-                                      Rolagem FS
-                                    </span>
-                                  </div>
-                                  <div className="grid grid-cols-2 gap-2">
-                                    <div>
-                                      <label className="block text-[10px] font-mono uppercase text-emerald-400 mb-1">
-                                        Buff (+Dado)
-                                      </label>
-                                      <select
-                                        value={pericia.fsBuff || ""}
-                                        onChange={(e) =>
-                                          updatePericiaField(
-                                            pericia.id,
-                                            "fsBuff",
-                                            e.target.value,
-                                          )
-                                        }
-                                        className="w-full h-8 bg-[#09080c] text-emerald-300 font-mono font-bold text-xs px-2 border border-emerald-500/40 outline-none cursor-pointer"
-                                      >
-                                        <option value="">Nenhum</option>
-                                        {VALID_PERICIA_DICE.filter(Boolean).map(
-                                          (d) => (
-                                            <option key={d} value={d}>
-                                              +{d.toUpperCase()}
-                                            </option>
-                                          ),
-                                        )}
-                                      </select>
-                                    </div>
-                                    <div>
-                                      <label className="block text-[10px] font-mono uppercase text-red-400 mb-1">
-                                        Debuff (-Dado)
-                                      </label>
-                                      <select
-                                        value={pericia.fsDebuff || ""}
-                                        onChange={(e) =>
-                                          updatePericiaField(
-                                            pericia.id,
-                                            "fsDebuff",
-                                            e.target.value,
-                                          )
-                                        }
-                                        className="w-full h-8 bg-[#09080c] text-red-300 font-mono font-bold text-xs px-2 border border-red-500/40 outline-none cursor-pointer"
-                                      >
-                                        <option value="">Nenhum</option>
-                                        {VALID_PERICIA_DICE.filter(Boolean).map(
-                                          (d) => (
-                                            <option key={d} value={d}>
-                                              -{d.toUpperCase()}
-                                            </option>
-                                          ),
-                                        )}
-                                      </select>
-                                    </div>
-                                  </div>
-                                </div>
-
-                                <div className="p-2.5 bg-[#14111a] border border-[#2b2333] space-y-2">
-                                  <div className="text-xs font-mono font-bold uppercase text-white flex items-center justify-between">
-                                    <span>Mental (MT)</span>
-                                    <span className="text-[10px] text-[#38bdf8]">
-                                      Rolagem MT
-                                    </span>
-                                  </div>
-                                  <div className="grid grid-cols-2 gap-2">
-                                    <div>
-                                      <label className="block text-[10px] font-mono uppercase text-emerald-400 mb-1">
-                                        Buff (+Dado)
-                                      </label>
-                                      <select
-                                        value={pericia.mtBuff || ""}
-                                        onChange={(e) =>
-                                          updatePericiaField(
-                                            pericia.id,
-                                            "mtBuff",
-                                            e.target.value,
-                                          )
-                                        }
-                                        className="w-full h-8 bg-[#09080c] text-emerald-300 font-mono font-bold text-xs px-2 border border-emerald-500/40 outline-none cursor-pointer"
-                                      >
-                                        <option value="">Nenhum</option>
-                                        {VALID_PERICIA_DICE.filter(Boolean).map(
-                                          (d) => (
-                                            <option key={d} value={d}>
-                                              +{d.toUpperCase()}
-                                            </option>
-                                          ),
-                                        )}
-                                      </select>
-                                    </div>
-                                    <div>
-                                      <label className="block text-[10px] font-mono uppercase text-red-400 mb-1">
-                                        Debuff (-Dado)
-                                      </label>
-                                      <select
-                                        value={pericia.mtDebuff || ""}
-                                        onChange={(e) =>
-                                          updatePericiaField(
-                                            pericia.id,
-                                            "mtDebuff",
-                                            e.target.value,
-                                          )
-                                        }
-                                        className="w-full h-8 bg-[#09080c] text-red-300 font-mono font-bold text-xs px-2 border border-red-500/40 outline-none cursor-pointer"
-                                      >
-                                        <option value="">Nenhum</option>
-                                        {VALID_PERICIA_DICE.filter(Boolean).map(
-                                          (d) => (
-                                            <option key={d} value={d}>
-                                              -{d.toUpperCase()}
-                                            </option>
-                                          ),
-                                        )}
-                                      </select>
-                                    </div>
-                                  </div>
-                                </div>
-                              </div>
-
-                              <div className="flex items-center justify-end gap-2 pt-1">
-                                <button
-                                  type="button"
-                                  onClick={() => removePericia(pericia.id)}
-                                  className="px-3 py-1.5 bg-red-950/70 hover:bg-red-900 text-red-200 border border-red-600/50 text-xs font-mono font-bold uppercase tracking-wider cursor-pointer"
-                                >
-                                  Excluir Perícia
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setEditingPericiaId(null)}
-                                  className="px-3 py-1.5 bg-[#1f1b24] hover:bg-[#2c2733] text-white border border-white/20 text-xs font-mono font-bold uppercase tracking-wider cursor-pointer"
-                                >
-                                  Concluir
-                                </button>
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-
-                {(isMestreAuth || activeFichaId !== "main") && (
-                  <button className="btn-add mt-3" onClick={addPericia}>
-                    + ADICIONAR PERÍCIA (MESTRE)
-                  </button>
-                )}
-              </div>
-            )}
+                        );
+                      })}
+                    </div>
+                  </>
+                );
+              })()}
+              <button className="btn-add" onClick={addVariable}>
+                + ADICIONAR VARIÁVEL
+              </button>
+            </div>
 
             {!isRlMode && (
               <div className="section skills-section">
@@ -3580,70 +5971,88 @@ ON CONFLICT (id) DO UPDATE SET public = true;`}
                           >
                             {icon}
                           </span>
-                          {skill.name || "Nova Skill"}
+                          <span className="truncate">
+                            <CreatureRichInlineText
+                              text={skill.name || "Nova Skill"}
+                              tone="light"
+                            />
+                          </span>
                         </div>
                         <div className="skill-cost">{skill.cost}PE</div>
                       </div>
                       <div
                         style={{
-                          fontSize: "12px",
-                          color: "#444",
                           marginTop: "5px",
                           marginLeft: "35px",
                         }}
                       >
-                        {skill.desc || "Sem descrição"}
+                        <CreatureRichText
+                          text={skill.desc || ""}
+                          emptyText="Sem descrição"
+                          tone="light"
+                          className="!text-[12px] leading-snug"
+                        />
                       </div>
                     </div>
-                    <div
-                      className={`skill-details ${isActive && editingSkill !== skill.id ? "active" : "hidden"}`}
-                      style={{
-                        display:
-                          isActive && editingSkill !== skill.id
-                            ? "flex"
-                            : "none",
-                        background: "#0a0a0a",
-                        padding: "12px",
-                        gap: "8px",
-                        alignItems: "center",
-                        borderTop: "none",
-                        borderRadius: "0 0 8px 8px",
-                      }}
-                    >
-                      <button
-                        className="min-h-[44px] bg-[#1a1a1a] border border-[#333] hover:bg-[#333] hover:border-gray-500 text-gray-300 hover:text-white uppercase font-bold text-xs tracking-wider rounded-none py-2.5 px-3 transition-all cursor-pointer touch-manipulation"
-                        style={{ flex: 1 }}
-                        onClick={() => {
-                          setUseSkillModalId(skill.id);
-                          setSkillModalTested(false);
+                    <MotionAccordion isOpen={isActive && editingSkill !== skill.id}>
+                      <div
+                        className="skill-details active"
+                        style={{
+                          display: "flex",
+                          background: "#0a0a0a",
+                          padding: "12px",
+                          gap: "8px",
+                          alignItems: "center",
+                          borderTop: "none",
+                          borderRadius: "0 0 8px 8px",
                         }}
                       >
-                        USAR
-                      </button>
-                      <button
-                        className="min-w-[44px] min-h-[44px] flex items-center justify-center bg-transparent hover:bg-[#1A1A1A] text-gray-400 hover:text-white p-2 rounded-none transition-colors border-none cursor-pointer touch-manipulation"
-                        onClick={() => setEditingSkill(skill.id)}
-                        title="Editar Skill"
-                      >
-                        <Edit2 size={18} />
-                      </button>
-                    </div>
+                        <button
+                          data-testid={`skill-use-btn-${skill.id}`}
+                          className="min-h-[44px] bg-[#1a1a1a] border border-[#333] hover:bg-[#333] hover:border-gray-500 text-gray-300 hover:text-white uppercase font-bold text-xs tracking-wider rounded-none py-2.5 px-3 transition-colors cursor-pointer touch-manipulation"
+                          style={{ flex: 1 }}
+                          onClick={() => handleUseSkillAction(skill)}
+                        >
+                          USAR
+                        </button>
+                        <button
+                          className="min-w-[44px] min-h-[44px] flex items-center justify-center bg-transparent hover:bg-[#1A1A1A] text-gray-400 hover:text-white p-2 rounded-none transition-colors border-none cursor-pointer touch-manipulation"
+                          onClick={() => setEditingSkill(skill.id)}
+                          title="Editar Skill"
+                        >
+                          <Edit2 size={18} />
+                        </button>
+                      </div>
+                    </MotionAccordion>
 
-                    <div
-                      className={`skill-details ${editingSkill === skill.id ? "active" : "hidden"}`}
-                      style={{
-                        display: editingSkill === skill.id ? "block" : "none",
-                      }}
-                    >
-                      <input
-                        type="text"
-                        className="input-dark"
-                        placeholder="Nome da Skill"
-                        value={skill.name}
-                        onChange={(e) =>
-                          updateSkill(skill.id, "name", e.target.value)
-                        }
-                      />
+                    <MotionAccordion isOpen={editingSkill === skill.id}>
+                      <div
+                        className="skill-details active"
+                        style={{ display: "block" }}
+                      >
+                      <div className="space-y-1.5 mb-2">
+                        <input
+                          type="text"
+                          className="input-dark mb-0"
+                          placeholder="Nome da Skill (**negrito**, ^^itálico^^, #(Afiliação))"
+                          value={skill.name}
+                          onChange={(e) =>
+                            updateSkill(skill.id, "name", e.target.value)
+                          }
+                        />
+                        <CreatureRichTextQuickBar
+                          compact
+                          showDivider={false}
+                          label="Nome:"
+                          onInsertSnippet={(snippet) => {
+                            const cur = skill.name || "";
+                            const next = cur
+                              ? `${cur}${cur.endsWith(" ") ? "" : " "}${snippet}`
+                              : snippet;
+                            updateSkill(skill.id, "name", next);
+                          }}
+                        />
+                      </div>
                       <input
                         type="number"
                         className="input-dark"
@@ -3653,15 +6062,28 @@ ON CONFLICT (id) DO UPDATE SET public = true;`}
                           updateSkill(skill.id, "cost", e.target.value)
                         }
                       />
-                      <textarea
-                        className="input-dark"
-                        placeholder="Descrição"
-                        rows={2}
-                        value={skill.desc}
-                        onChange={(e) =>
-                          updateSkill(skill.id, "desc", e.target.value)
-                        }
-                      />
+                      <div className="space-y-1.5 mb-2">
+                        <CreatureRichTextQuickBar
+                          compact
+                          label="Desc:"
+                          onInsertSnippet={(snippet) => {
+                            const cur = skill.desc || "";
+                            const next = cur
+                              ? `${cur}${cur.endsWith(" ") || snippet.startsWith("\n") ? "" : " "}${snippet}`
+                              : snippet.trimStart();
+                            updateSkill(skill.id, "desc", next);
+                          }}
+                        />
+                        <textarea
+                          className="input-dark mb-0"
+                          placeholder="Descrição (**negrito**, ^^itálico^^, #(Afiliação))"
+                          rows={2}
+                          value={skill.desc}
+                          onChange={(e) =>
+                            updateSkill(skill.id, "desc", e.target.value)
+                          }
+                        />
+                      </div>
 
                       <label className="flex items-center gap-2 text-[10px] text-gray-500 mb-2 cursor-pointer mt-2">
                         <input
@@ -3867,7 +6289,8 @@ ON CONFLICT (id) DO UPDATE SET public = true;`}
                           FECHAR
                         </button>
                       </div>
-                    </div>
+                      </div>
+                    </MotionAccordion>
                   </div>
                 );
               })}
@@ -3887,10 +6310,11 @@ ON CONFLICT (id) DO UPDATE SET public = true;`}
               </div>
             </div>
 
-            <div
-              className={`skill-details ${activeTributo ? "active" : ""}`}
-              style={{ background: "#1a1a1a", padding: "15px" }}
-            >
+            <MotionAccordion isOpen={activeTributo}>
+              <div
+                className="skill-details active"
+                style={{ display: "block", background: "#1a1a1a", padding: "15px" }}
+              >
               <label
                 style={{
                   display: "block",
@@ -3955,13 +6379,77 @@ ON CONFLICT (id) DO UPDATE SET public = true;`}
                 value={state.tributo.ativo}
                 onChange={(e) => updateTributo("ativo", e.target.value)}
               />
-            </div>
+              </div>
+            </MotionAccordion>
           </div>
           )}
+
+          {!isRlMode && (
+            <RitualsSection
+              rituals={state.rituals}
+              capacity={getRitualCapacityState(
+                state.rituals,
+                state.variables,
+                state.profile,
+              )}
+              activeRitualId={activeRitual}
+              editingRitualId={editingRitual}
+              onToggleRitual={toggleRitual}
+              onAddRitual={addRitual}
+              onUpdateRitual={updateRitual}
+              onRemoveRitual={removeRitual}
+              onStartEdit={(id) => {
+                setActiveRitual(id);
+                setEditingRitual(id);
+              }}
+              onCloseEdit={() => setEditingRitual(null)}
+              onOpenUseModal={handleUseRitualAction}
+              onQuickTest={(ritual) => castRitualTest(ritual)}
+              onQuickDamage={(ritual) => castRitualDamage(ritual, false)}
+            />
+          )}
+
+          <PdiSection
+            pdis={state.pdis}
+            canEdit={isMestreAuth}
+            onToggle={handleToggleActiveSheetPdi}
+            onAdd={
+              isMestreAuth
+                ? () => {
+                    setEditingPdiItem(null);
+                    setIsPdiModalOpen(true);
+                  }
+                : undefined
+            }
+            onEdit={
+              isMestreAuth
+                ? (pdi) => {
+                    setEditingPdiItem(pdi);
+                    setIsPdiModalOpen(true);
+                  }
+                : undefined
+            }
+            onDelete={isMestreAuth ? handleDeleteActiveSheetPdi : undefined}
+          />
           </div> {/* End Left Column */}
 
-          {/* Right Column: Inventory, System/Menu */}
+          {/* Right Column: Rolling Terminal (when enabled / default on extra sheets), Inventory, System/Menu */}
           <div className="w-full lg:w-[360px] xl:w-[420px] flex flex-col gap-3.5 sm:gap-4 lg:gap-6 shrink-0">
+
+          {(activeFichaId !== "main" ? state.diceInSheet !== false : diceInNormalSheet) && (
+            <div className="section">
+              <RollingTerminal
+                diceInput={diceInput}
+                setDiceInput={setDiceInput}
+                onRoll={processManualRoll}
+                history={state.history}
+                historyRef={historyRef}
+                isShaking={isShaking}
+                title="Terminal de Rolagem"
+                isRlMode={false}
+              />
+            </div>
+          )}
 
           <div className="section">
             <div className="section-title">Inventário</div>
@@ -3981,7 +6469,7 @@ ON CONFLICT (id) DO UPDATE SET public = true;`}
           </div>
 
           <div className="section">
-            <div className="section-title">Sistema Demologia</div>
+            <div className="section-title">Sistema Carnamal</div>
             <div className="menu-grid">
               <button className="btn-menu" onClick={exportData}>
                 Exportar JSON
@@ -4003,15 +6491,143 @@ ON CONFLICT (id) DO UPDATE SET public = true;`}
               >
                 {confirmReset ? "CONFIRME O RESET" : "Resetar Ficha"}
               </button>
+              {activeFichaId === "main" && isOcultistaSheetName(state.name) && (
+                <button
+                  type="button"
+                  onClick={() => handleManualSyncOcultista(false)}
+                  className="btn-menu col-span-2 flex items-center justify-center gap-2"
+                  style={{
+                    color: ocultistaManualSync ? "#34d399" : "#fbbf24",
+                    borderColor: ocultistaManualSync
+                      ? "rgba(52, 211, 153, 0.4)"
+                      : "rgba(251, 191, 36, 0.35)",
+                  }}
+                >
+                  <RefreshCw size={14} />
+                  <span>
+                    {ocultistaManualSync
+                      ? "Ocultista Sincronizado (Reenviar)"
+                      : "Sincronizar Ficha Ocultista"}
+                  </span>
+                </button>
+              )}
             </div>
+            {activeFichaId === "main" &&
+              isOcultistaSheetName(state.name) &&
+              manualSyncFeedback && (
+                <div
+                  className={`mt-2 px-3 py-2 text-xs font-mono border ${
+                    manualSyncFeedback.type === "error"
+                      ? "bg-red-950/40 border-red-700/50 text-red-300"
+                      : manualSyncFeedback.type === "success"
+                        ? "bg-emerald-950/35 border-emerald-600/40 text-emerald-300"
+                        : "bg-[#14141c] border-[#2c2c38] text-[#c4c5d0]"
+                  }`}
+                >
+                  {manualSyncFeedback.text}
+                </div>
+              )}
           </div>
           </div> {/* End Right Column */}
-
+          </div>
         </div>
       )}
 
       {currentPage === "oraculo" && (
-        <div className="animate-tab-fade pb-32 lg:pb-16 max-w-6xl mx-auto w-full px-3 sm:px-4 lg:px-6 pt-14 lg:pt-6 space-y-4">
+        <div className={`pb-32 lg:pb-16 max-w-6xl mx-auto w-full px-3 sm:px-4 lg:px-6 ${showPlayerSceneOverlay ? "pt-2.5 lg:pt-3" : "pt-14 lg:pt-6"} space-y-4`}>
+          {/* Seletor / Indicador da Ficha Ativa para Dados e Fórmulas */}
+          <div className="border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 font-mono bg-[#0e0e13]/95 border-[#22222c]">
+              {(() => {
+                const isUsingExtraSheet = effectiveActiveFichaId !== "main";
+                return (
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className={`text-[10px] uppercase tracking-wider px-2 py-0.5 border shrink-0 ${
+                        isUsingExtraSheet
+                          ? "bg-blue-950/40 text-blue-300 border-blue-500/40"
+                          : "bg-[#1a090c] text-[#ff9aa0] border-[var(--op-red)]/40"
+                      }`}
+                    >
+                      {isUsingExtraSheet ? "Ficha Extra" : "Ficha Normal"}
+                    </span>
+                    <span className="text-xs sm:text-sm font-bold text-white truncate">
+                      {state.name || "Sem Nome"}
+                    </span>
+                  </div>
+                );
+              })()}
+
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-between sm:justify-end">
+              {(() => {
+                const isUsingExtraSheet = effectiveActiveFichaId !== "main";
+                const isDiceInSheetActive = isUsingExtraSheet
+                  ? state.diceInSheet !== false
+                  : diceInNormalSheet;
+                return (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!isUsingExtraSheet) {
+                        setDiceInNormalSheet((prev) => !prev);
+                      } else {
+                        setState((prev: any) => ({
+                          ...prev,
+                          diceInSheet: prev.diceInSheet === false,
+                        }));
+                      }
+                    }}
+                    aria-pressed={isDiceInSheetActive}
+                    className={`min-h-[38px] px-3 py-1.5 text-xs font-mono uppercase tracking-wider border rounded-none flex items-center gap-2 cursor-pointer transition-all touch-manipulation shrink-0 ${
+                      isDiceInSheetActive
+                        ? "bg-[#2a0b0f] border-[var(--op-red-bright)] text-white shadow-[0_0_12px_rgba(181,42,48,0.35)]"
+                        : "bg-[#121218] border-[#2c2c38] text-[#9e9fae] hover:text-white hover:border-[#3c3c4c]"
+                    }`}
+                    title="Mostrar ou ocultar o Terminal de Rolagem na aba da ficha"
+                  >
+                    <span
+                      className={`w-2 h-2 rounded-none shrink-0 ${
+                        isDiceInSheetActive
+                          ? "bg-[#ff4d57] shadow-[0_0_6px_#ff4d57]"
+                          : "bg-[#4a4a58]"
+                      }`}
+                    />
+                    <span>Dados em Ficha</span>
+                  </button>
+                );
+              })()}
+
+              {canSelectExtraSheetForRoll(isMestreAuth, extraFichas.length) && (
+                <div className="flex items-center gap-2 flex-1 sm:flex-initial">
+                  <label
+                    htmlFor="dice-active-sheet-select"
+                    className="text-[11px] text-[#8e90a0] uppercase tracking-wider shrink-0"
+                  >
+                    Ficha:
+                  </label>
+                  <select
+                    id="dice-active-sheet-select"
+                    value={effectiveActiveFichaId}
+                    onChange={(e) => {
+                      if (isMestreAuth) {
+                        setActiveFichaId(e.target.value);
+                      }
+                    }}
+                    className="flex-1 sm:flex-initial min-h-[38px] px-2.5 py-1 text-xs font-mono text-white border rounded-none outline-none cursor-pointer bg-[#121218] border-[#2c2c38] focus:border-[var(--op-red)]"
+                  >
+                    <option value="main">
+                      Normal: {mainState.name || "Sem Nome"}
+                    </option>
+                    {extraFichas.map((ef) => (
+                      <option key={ef.id} value={ef.id}>
+                        Extra: {ef.name || "Ficha Extra"}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start">
             <div className="lg:col-span-6 w-full">
               <QuickDiceSection
@@ -4019,7 +6635,7 @@ ON CONFLICT (id) DO UPDATE SET public = true;`}
                 setQuickDiceQty={setQuickDiceQty}
                 onRoll={executeRoll}
                 lastRoll={lastRollResult}
-                isRlMode={isRlMode}
+                isRlMode={false}
               />
             </div>
             <div className="lg:col-span-6 w-full flex flex-col gap-4">
@@ -4031,13 +6647,17 @@ ON CONFLICT (id) DO UPDATE SET public = true;`}
                 historyRef={historyRef}
                 isShaking={isShaking}
                 title="Terminal de Rolagem"
-                isRlMode={isRlMode}
+                isRlMode={false}
               />
               <FormulaShortcutsSection
-                onRollFormula={executeRoll}
-                setDiceInput={setDiceInput}
-                diceInput={diceInput}
-                isRlMode={isRlMode}
+                formulas={state.customFormulas || []}
+                onUpdateFormulas={(next) =>
+                  setState((prev: any) => ({ ...prev, customFormulas: next }))
+                }
+                onExecuteFormula={executeCustomFormulaRoll}
+                sheetName={state.name || "Sem Nome"}
+                isExtraSheet={effectiveActiveFichaId !== "main"}
+                isRlMode={false}
               />
             </div>
           </div>
@@ -4045,274 +6665,542 @@ ON CONFLICT (id) DO UPDATE SET public = true;`}
       )}
 
       {currentPage === "grid" && (
-        <TabletopGrid
-          supabase={supabase}
-          globalChannelRef={globalChannelRef}
-          userUid={userUid}
-          players={players}
-          isMestreAuth={isMestreAuth}
-          globalGridState={globalGridState}
-          setGlobalGridState={setGlobalGridState}
-        />
+        <LazyModuleBoundary isRlMode={isRlMode} label="Carregando Grid Tático...">
+          <TabletopGrid
+            supabase={supabase}
+            globalChannelRef={globalChannelRef}
+            userUid={userUid}
+            players={players}
+            isMestreAuth={isMestreAuth}
+            globalGridState={globalGridState}
+            setGlobalGridState={setGlobalGridState}
+          />
+        </LazyModuleBoundary>
       )}
 
       {currentPage === "conexao" && (
         <>
-          <div className="animate-tab-fade p-4 pt-14 lg:pt-8 flex-1 text-center flex flex-col items-center justify-center max-w-md w-full mx-auto pb-20">
+          <div className="p-4 pt-14 lg:pt-8 flex-1 text-center flex flex-col items-center justify-center max-w-xl w-full mx-auto pb-20">
             <div className="w-full bg-[#0c0c10] border border-[#1f1f28] p-6 sm:p-8 flex flex-col items-center">
-              <div
-                className={`w-3 h-3 rounded-full mb-4 ${
-                  isOnline
-                    ? "bg-emerald-400 shadow-[0_0_12px_#34d399]"
-                    : "bg-blood-red shadow-[0_0_12px_#d30000]"
-                }`}
-              />
-              <h2 className="text-xl font-bold text-white font-mono uppercase tracking-widest mb-2">
-                {isOnline ? "Sessão Conectada" : "Sessão Offline"}
-              </h2>
-              <p className="text-gray-400 text-xs font-mono mb-6">
-                {isOnline
-                  ? "Sua ficha está sincronizada em tempo real com a mesa."
-                  : "Conecte para sincronizar sua ficha em tempo real com o Mestre."}
-              </p>
-              <button
-                onClick={() => {
-                  if (!isOnline) {
-                    setIsOnline(true);
-                    if (userUid) {
-                      supabase
-                        .from("players")
-                        .upsert({
-                          id: userUid,
-                          data: state,
-                          updated_at: new Date().toISOString(),
-                        })
-                        .then(({ error }) => {
-                          if (error)
-                            console.warn(
-                              "Error syncing to Supabase (manual):",
-                              error.message,
-                            );
-                        });
-                    }
-                  } else {
-                    setIsOnline(false);
-                    if (userUid) {
-                      supabase
-                        .from("players")
-                        .delete()
-                        .eq("id", userUid)
-                        .then(null, (err: any) =>
-                          console.warn(
-                            "Erro de rede ao desconectar do Supabase:",
-                            err.message,
-                          ),
-                        );
-                    }
-                  }
-                }}
-                className={`w-full min-h-[48px] py-3 px-6 text-sm font-mono font-bold uppercase tracking-wider rounded-none transition-all duration-150 active:scale-[0.98] cursor-pointer touch-manipulation border ${
-                  isOnline
-                    ? "bg-emerald-950/60 border-emerald-500/60 hover:bg-emerald-900/60 text-emerald-200"
-                    : "bg-[#1a0505] border-blood-red hover:bg-[#300505] text-white shadow-[0_0_15px_rgba(211,0,0,0.25)]"
-                }`}
-              >
-                {isOnline ? "Desconectar" : "Conectar à Sessão"}
-              </button>
+              {isOcultistaSheetName(mainState.name) ? (
+                <>
+                  <div
+                    className={`w-3 h-3 rounded-full mb-4 ${
+                      ocultistaManualSync && isOnline
+                        ? "bg-emerald-400 shadow-[0_0_12px_#34d399]"
+                        : "bg-amber-400 shadow-[0_0_12px_#fbbf24]"
+                    }`}
+                  />
+                  <h2 className="text-xl font-bold text-white font-mono uppercase tracking-widest mb-2">
+                    {ocultistaManualSync && isOnline
+                      ? "Ocultista Conectado (Manual)"
+                      : "Sincronização Manual (Ocultista)"}
+                  </h2>
+                  <p className="text-gray-400 text-xs font-mono mb-5 leading-relaxed">
+                    Fichas com o nome &quot;Ocultista&quot; não sincronizam automaticamente.
+                    Solicite o envio pontual ou ative manualmente a sincronização abaixo.
+                  </p>
 
-              <button
-                type="button"
-                onClick={runSupabaseDiagnostics}
-                disabled={diagLoading}
-                className="w-full mt-3 min-h-[42px] py-2.5 px-4 text-xs font-mono font-bold uppercase tracking-wider rounded-none transition-all duration-150 active:scale-[0.98] cursor-pointer touch-manipulation border bg-[#14141c] hover:bg-[#1d1d28] border-[#2c2c3a] text-gray-200 disabled:opacity-50"
-              >
-                {diagLoading ? "Testando Servidor..." : "Testar Servidor Supabase"}
-              </button>
-
-              {diagResults && (
-                <div className="w-full mt-4 pt-4 border-t border-[#1f1f28] text-left space-y-2">
-                  <div className="text-[10px] font-mono uppercase tracking-widest text-gray-400 font-bold mb-2">
-                    Diagnóstico do Banco de Dados:
-                  </div>
-                  {diagResults.map((item, idx) => (
-                    <div
-                      key={idx}
-                      className="flex items-start justify-between gap-2 bg-[#08080b] border border-[#1c1c24] p-2.5 text-[11px] font-mono"
+                  <div className="w-full flex flex-col gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => handleManualSyncOcultista(false)}
+                      className="w-full min-h-[48px] py-3 px-5 text-sm font-mono font-bold uppercase tracking-wider rounded-none transition-all duration-150 active:scale-[0.98] cursor-pointer touch-manipulation border bg-[#1a0505] border-blood-red hover:bg-[#300505] text-white shadow-[0_0_15px_rgba(211,0,0,0.25)] flex items-center justify-center gap-2"
                     >
-                      <span className="text-gray-300 font-bold">{item.label}</span>
-                      <span
-                        className={`text-right shrink-0 ${
-                          item.ok ? "text-emerald-400" : "text-amber-400"
-                        }`}
+                      <RefreshCw size={16} />
+                      <span>Sincronizar Ficha Agora</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!ocultistaManualSync) {
+                          handleManualSyncOcultista(true);
+                        } else {
+                          setOcultistaManualSync(false);
+                          setManualSyncFeedback({
+                            type: "success",
+                            text: "Sincronização automática da ficha Ocultista desativada.",
+                          });
+                        }
+                      }}
+                      className={`w-full min-h-[44px] py-2.5 px-5 text-xs font-mono font-bold uppercase tracking-wider rounded-none transition-all duration-150 active:scale-[0.98] cursor-pointer touch-manipulation border ${
+                        ocultistaManualSync
+                          ? "bg-emerald-950/60 border-emerald-500/60 hover:bg-emerald-900/60 text-emerald-200"
+                          : "bg-[#12121a] border-[#2c2c38] hover:border-amber-500/50 text-amber-200"
+                      }`}
+                    >
+                      {ocultistaManualSync
+                        ? "Desativar Sincronização Contínua"
+                        : "Ativar Sincronização Contínua (Manual)"}
+                    </button>
+
+                    {isOnline && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOcultistaManualSync(false);
+                          setIsOnline(false);
+                          setManualSyncFeedback(null);
+                          if (userUid) {
+                            supabase
+                              .from("players")
+                              .delete()
+                              .eq("id", userUid)
+                              .then(null, (err: any) =>
+                                console.warn(
+                                  "Erro de rede ao desconectar do Supabase:",
+                                  err.message,
+                                ),
+                              );
+                          }
+                        }}
+                        className="w-full min-h-[40px] py-2 px-4 text-xs font-mono uppercase tracking-wider rounded-none border border-[#242430] bg-[#101016] hover:bg-[#1a1a24] text-[#9ca3af] hover:text-white cursor-pointer"
                       >
-                        {item.ok ? "✓ " : "⚠ "}
-                        {item.detail}
-                      </span>
+                        Desconectar da Sessão
+                      </button>
+                    )}
+                  </div>
+
+                  {manualSyncFeedback && (
+                    <div
+                      className={`mt-4 w-full px-3 py-2.5 text-xs font-mono border text-left ${
+                        manualSyncFeedback.type === "error"
+                          ? "bg-red-950/40 border-red-700/50 text-red-300"
+                          : manualSyncFeedback.type === "success"
+                            ? "bg-emerald-950/35 border-emerald-600/40 text-emerald-300"
+                            : "bg-[#14141c] border-[#2c2c38] text-[#c4c5d0]"
+                      }`}
+                    >
+                      {manualSyncFeedback.text}
                     </div>
-                  ))}
-                </div>
+                  )}
+                </>
+              ) : (
+                <>
+                  <div
+                    className={`w-3 h-3 rounded-full mb-4 ${
+                      isOnline
+                        ? "bg-emerald-400 shadow-[0_0_12px_#34d399]"
+                        : "bg-blood-red shadow-[0_0_12px_#d30000]"
+                    }`}
+                  />
+                  <h2 className="text-xl font-bold text-white font-mono uppercase tracking-widest mb-2">
+                    {isOnline ? "Sessão Conectada" : "Sessão Offline"}
+                  </h2>
+                  <p className="text-gray-400 text-xs font-mono mb-6">
+                    {isOnline
+                      ? "Sua ficha está sincronizada em tempo real com a mesa."
+                      : "Conecte para sincronizar sua ficha em tempo real com o Mestre."}
+                  </p>
+                  <button
+                    onClick={() => {
+                      if (!isOnline) {
+                        setIsOnline(true);
+                        if (userUid) {
+                          supabase
+                            .from("players")
+                            .upsert({
+                              id: userUid,
+                              data: state,
+                              updated_at: new Date().toISOString(),
+                            })
+                            .then(({ error }) => {
+                              if (error)
+                                console.warn(
+                                  "Error syncing to Supabase (manual):",
+                                  error.message,
+                                );
+                            });
+                        }
+                      } else {
+                        setIsOnline(false);
+                        if (userUid) {
+                          supabase
+                            .from("players")
+                            .delete()
+                            .eq("id", userUid)
+                            .then(null, (err: any) =>
+                              console.warn(
+                                "Erro de rede ao desconectar do Supabase:",
+                                err.message,
+                              ),
+                            );
+                        }
+                      }
+                    }}
+                    className={`w-full min-h-[48px] py-3 px-6 text-sm font-mono font-bold uppercase tracking-wider rounded-none transition-all duration-150 active:scale-[0.98] cursor-pointer touch-manipulation border ${
+                      isOnline
+                        ? "bg-emerald-950/60 border-emerald-500/60 hover:bg-emerald-900/60 text-emerald-200"
+                        : "bg-[#1a0505] border-blood-red hover:bg-[#300505] text-white shadow-[0_0_15px_rgba(211,0,0,0.25)]"
+                    }`}
+                  >
+                    {isOnline ? "Desconectar" : "Conectar à Sessão"}
+                  </button>
+                </>
               )}
             </div>
+
+            <Suspense fallback={null}>
+              <SupabaseDiagnosticPanel />
+            </Suspense>
           </div>
         </>
       )}
 
+      {currentPage === "configuracoes" && (
+        <PlayerSettingsView
+          settings={playerSettings}
+          onUpdateSettings={updatePlayerSettings}
+          onResetSettings={resetPlayerSettings}
+          wakeLock={wakeLock}
+          currentOstVolume={playbackState?.volume ?? 1}
+          isOstPlaying={Boolean(playbackState?.is_playing)}
+          isRlMode={isRlMode}
+          onTestSound={() => {
+            unlockDiceAudioContext();
+            playDiceRollSound({
+              ostAudioAccepted: true,
+              critical: "normal",
+              enabled: true,
+            });
+          }}
+          onTestNotification={() =>
+            setRollToast({
+              id: Date.now(),
+              formula: "Teste de Notificação",
+              result: "OK",
+              details: `Duração configurada: ${playerSettings.notificationDurationSec}s`,
+              critical: "normal",
+              kind: "roll",
+            })
+          }
+        />
+      )}
+
       {currentPage === "chat" && (
-        <div className="animate-tab-fade flex-1 w-full flex flex-col justify-start items-center pt-14 lg:pt-6 px-2 sm:px-4 lg:px-6 pb-4">
-          <div className="w-full max-w-5xl flex-1 flex flex-col min-h-[calc(100dvh-4.5rem)] lg:min-h-[calc(100dvh-3rem)]">
-            <ChatContainer
-              currentUser={{
-                id: userUid || "local_player",
-                name: state?.name || (isMestreAuth ? "Mestre" : "Agente"),
-                isMaster: isMestreAuth,
-              }}
-              onlineCount={players.length + 1}
-              isOnline={isOnline}
-              onBackToFicha={() => setCurrentPage("ficha")}
-            />
+        <div className="w-full h-[100dvh] max-h-[100dvh] overflow-hidden flex flex-col items-center pt-14 lg:pt-6 px-2 sm:px-4 lg:px-6 pb-3 sm:pb-4">
+          <div className="w-full max-w-5xl flex-1 min-h-0 flex flex-col">
+            <LazyModuleBoundary isRlMode={isRlMode} label="Carregando Chat...">
+              <ChatContainer
+                currentUser={chatCurrentUser}
+                onlineCount={players.length + 1}
+                isOnline={isOnline}
+                onBackToFicha={handleBackToFicha}
+              />
+            </LazyModuleBoundary>
           </div>
         </div>
       )}
 
-      {currentPage === "mestre" && (
-        <div className="animate-tab-fade min-h-[100dvh] pb-24 font-sans">
-          <MasterHeaderBar
-            activeTab={mestreTab}
-            setActiveTab={setMestreTab}
-            playersCount={players.length}
-            extrasCount={extraFichas.length}
-            handoutsCount={handouts.length}
-            isOstPlaying={Boolean(playbackState?.is_playing)}
-            onRollInitiative={handleRollAllInitiatives}
-            onOpenMenu={() => setMenuOpen(true)}
-            onReturnToMainSheet={() => {
-              setActiveFichaId("main");
-              setCurrentPage("ficha");
-            }}
-            viewMode={mestreViewMode}
-            setViewMode={setMestreViewMode}
-            onClearChatHistory={handleClearChatHistory}
-            currentGlobalMode={gameModeConfig.globalMode}
-            onOpenModeModal={() => setShowModeModal(true)}
-          />
-
-          {mestreTab === "fichas" && (
-            <div className="animate-tab-fade">
-              <MasterPlayersView
-                players={players}
-                extraFichas={extraFichas}
-                initiatives={initiatives}
-                viewMode={mestreViewMode}
-                onClearChatHistory={handleClearChatHistory}
-                onRollInitiative={handleRollAllInitiatives}
-                playerModes={gameModeConfig.playerModes || {}}
-                currentGlobalMode={gameModeConfig.globalMode}
-                onTogglePlayerMode={handleTogglePlayerMode}
-                onKickPlayer={(player) => setPlayerToKick(player)}
-                onOpenInteractiveSheet={(sheetId) => {
-                  setActiveFichaId(sheetId);
-                  setCurrentPage("ficha_extra");
-                }}
-                onUpdateStat={(player, stat, val, isExtraSheet, rawExtraSheetId) => {
-                  if (isExtraSheet && rawExtraSheetId) {
-                    setExtraFichas((prev) =>
-                      prev.map((f) =>
-                        f.id === rawExtraSheetId
-                          ? { ...f, [stat]: { ...f[stat], current: val }, last_local_edit: Date.now() }
-                          : f
-                      )
-                    );
-                  } else {
-                    setPlayers((current) =>
-                      current.map((pl) =>
-                        pl.id === player.id ? { ...pl, [stat]: { ...pl[stat], current: val } } : pl
-                      )
-                    );
-                  }
-                  editPlayerStatExact(player, stat, val);
-                }}
-                onUpdateStatusEffects={editPlayerStatusEffects}
-                onUpdatePericias={editPlayerPericias}
-              />
-            </div>
-          )}
-
-          {mestreTab === "ost" && (
-            <div className="animate-tab-fade pt-3">
-              <MasterOstPanel musicSync={musicSync} />
-            </div>
-          )}
-
-          {mestreTab === "extras" && (
-            <div className="animate-tab-fade">
-              <MasterExtrasView
-                extraFichas={extraFichas}
-                setExtraFichas={setExtraFichas}
-                defaultState={defaultState}
-                activeFichaId={activeFichaId}
-                setActiveFichaId={setActiveFichaId}
-                setCurrentPage={setCurrentPage}
-                setMestreTab={setMestreTab}
-                toggleFichaSync={toggleFichaSync}
-                supabase={supabase}
-                currentGlobalMode={gameModeConfig.globalMode || "demologia"}
-              />
-            </div>
-          )}
-
-          {mestreTab === "handouts" && (
-            <div className="animate-tab-fade pt-3">
-              <HandoutsView
-                handouts={handouts}
-                folders={handoutFolders}
-                isMestre={isMestreAuth}
-                userUid={userUid}
-                players={players}
-                onSaveHandout={handleSaveHandout}
-                onDeleteHandout={handleDeleteHandout}
-                onToggleRevealSecret={handleToggleRevealSecret}
-                onQuickChangeVisibility={handleQuickChangeVisibility}
-                onCreateFolder={handleCreateFolder}
-                onDeleteFolder={handleDeleteFolder}
-              />
-            </div>
-          )}
+      {currentPage === "handouts" && (
+        <div className={`${showPlayerSceneOverlay ? "pt-2.5 lg:pt-3" : "pt-14 lg:pt-6"} pb-28`}>
+          <LazyModuleBoundary isRlMode={isRlMode} label="Carregando Handouts...">
+            <HandoutsView
+              handouts={handoutsSync.handouts}
+              folders={handoutsSync.folders}
+              unreadIds={handoutsSync.unreadIds}
+              syncStatus={handoutsSync.syncStatus}
+              isMestre={isMestreAuth}
+              players={players}
+              onMarkAsRead={handoutsSync.markAsRead}
+              onSaveHandout={handoutsSync.saveHandout}
+              onDeleteHandout={handoutsSync.deleteHandout}
+              onUpdateVisibility={handoutsSync.updateHandoutVisibility}
+              onToggleSecret={handoutsSync.toggleHandoutSecret}
+              onCreateFolder={handoutsSync.createFolder}
+              onDeleteFolder={handoutsSync.deleteFolder}
+            />
+          </LazyModuleBoundary>
         </div>
       )}
 
-      {currentPage === "handouts" && (
-        <div className="animate-tab-fade min-h-[100dvh] w-full flex flex-col pt-14 lg:pt-6 pb-20">
-          <HandoutsView
-            handouts={handouts}
-            folders={handoutFolders}
-            isMestre={isMestreAuth}
-            userUid={userUid}
-            players={players}
-            onSaveHandout={handleSaveHandout}
-            onDeleteHandout={handleDeleteHandout}
-            onToggleRevealSecret={handleToggleRevealSecret}
-            onQuickChangeVisibility={handleQuickChangeVisibility}
-            onCreateFolder={handleCreateFolder}
-            onDeleteFolder={handleDeleteFolder}
-          />
+      {currentPage === "mestre" && isMestreAuth && (
+        <div className="min-h-[100dvh] pb-24 font-sans">
+          <LazyModuleBoundary isRlMode={isRlMode} label="Carregando Painel do Mestre...">
+            <MasterHeaderBar
+              activeTab={mestreTab}
+              setActiveTab={setMestreTab}
+              playersCount={players.length}
+              handoutsCount={handoutsSync.handouts.length}
+              libraryCount={masterLibrarySync.items.length}
+              isOstPlaying={Boolean(playbackState?.is_playing)}
+              hasActiveScene={Boolean(sceneDirectorSync.masterState.activeSceneId)}
+              hasActiveUtility={
+                sessionUtilitiesSync.isPauseActiveForSession ||
+                Boolean(
+                  sessionUtilitiesSync.activePoll &&
+                    !sessionUtilitiesSync.isPollClosedNow,
+                )
+              }
+              onRollInitiative={handleRollAllInitiatives}
+              onOpenMenu={handleOpenSidebar}
+              onReturnToMainSheet={() => {
+                setActiveFichaId("main");
+                setCurrentPage("ficha");
+              }}
+              viewMode={mestreViewMode}
+              setViewMode={setMestreViewMode}
+              onClearChatHistory={handleClearChatHistory}
+              currentGlobalMode={gameModeConfig.globalMode}
+              onOpenModeModal={handleOpenModeModal}
+              onLogoutMaster={handleLogoutMaster}
+              customization={tabletopThemeSync.customization}
+            />
+
+            {sessionUtilitiesSync.isPauseActiveForSession && (
+              <div
+                data-testid="master-active-pause-banner"
+                className="w-full bg-[#1a090c] border-b border-[#8f171c]/70 px-3 sm:px-5 py-2 font-mono text-xs flex flex-wrap items-center justify-between gap-2"
+              >
+                <div className="flex items-center gap-2 min-w-0 text-[#ffd5d7]">
+                  <span className="px-1.5 py-0.5 bg-[#8f171c] text-white text-[10px] font-bold uppercase tracking-widest shrink-0">
+                    Pause Ativo
+                  </span>
+                  <span className="truncate">
+                    {sessionUtilitiesSync.pauseState?.message}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {mestreTab !== "utilities" && (
+                    <button
+                      type="button"
+                      onClick={() => setMestreTab("utilities")}
+                      className="min-h-[34px] px-2.5 bg-[#121218] hover:bg-[#1e1e28] border border-[#323240] text-zinc-200 text-[10px] font-bold uppercase tracking-wider cursor-pointer touch-manipulation"
+                    >
+                      Gerenciar
+                    </button>
+                  )}
+                  {sessionUtilitiesSync.isCurrentMasterPauseOwner && (
+                    <button
+                      type="button"
+                      disabled={sessionUtilitiesSync.isSavingPause}
+                      onClick={() => {
+                        void sessionUtilitiesSync.endPause();
+                      }}
+                      className="min-h-[34px] px-3 bg-[#8f171c] hover:bg-[#b52a30] border border-[#ff8085]/40 text-white text-[10px] font-bold uppercase tracking-wider cursor-pointer touch-manipulation disabled:opacity-50"
+                    >
+                      Encerrar Pause
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            <MotionTabSwitch viewKey={mestreTab} className="w-full">
+            {mestreTab === "fichas" && (
+              <div>
+                <MasterPlayersView
+                  players={players}
+                  extraFichas={extraFichas}
+                  initiatives={initiatives}
+                  viewMode={mestreViewMode}
+                  isMaster={isMestreAuth}
+                  onClearChatHistory={handleClearChatHistory}
+                  onRollInitiative={handleRollAllInitiatives}
+                  initiativeFilterRef={initiativeFilterRef}
+                  playerModes={gameModeConfig.playerModes || {}}
+                  currentGlobalMode={gameModeConfig.globalMode}
+                  onTogglePlayerMode={handleTogglePlayerMode}
+                  onKickPlayer={(player) => setPlayerToKick(player)}
+                  onOpenInteractiveSheet={(sheetId) => {
+                    setActiveFichaId(sheetId);
+                    setCurrentPage("ficha_extra");
+                  }}
+                  onUpdateStat={(player, stat, val, isExtraSheet, rawExtraSheetId) => {
+                    if (stat === "hp") {
+                      editPlayerStatExact(player, stat, val, isExtraSheet, rawExtraSheetId);
+                      return;
+                    }
+                    if (isExtraSheet && rawExtraSheetId) {
+                      setExtraFichas((prev) =>
+                        prev.map((f) =>
+                          f.id === rawExtraSheetId
+                            ? { ...f, [stat]: { ...f[stat], current: val }, last_local_edit: Date.now() }
+                            : f
+                        )
+                      );
+                    } else {
+                      setPlayers((current) =>
+                        current.map((pl) =>
+                          pl.id === player.id ? { ...pl, [stat]: { ...pl[stat], current: val } } : pl
+                        )
+                      );
+                    }
+                    editPlayerStatExact(player, stat, val, isExtraSheet, rawExtraSheetId);
+                  }}
+                  onUpdateStatusEffects={updatePlayerStatusEffects}
+                  onUpdatePdis={isMestreAuth ? updatePlayerPdis : undefined}
+                  onUpdateEp={isMestreAuth ? updatePlayerEp : undefined}
+                  onUpdateLv={isMestreAuth ? updatePlayerLv : undefined}
+                  onAdvanceUltimoSuspiroTurn={
+                    isMestreAuth ? handleMasterAdvanceUltimoSuspiroTurn : undefined
+                  }
+                  onFinalizeUltimoSuspiroDeath={
+                    isMestreAuth ? handleMasterFinalizeUltimoSuspiroDeath : undefined
+                  }
+                  onRevivePlayer={isMestreAuth ? handleMasterRevivePlayer : undefined}
+                  onNotifyTurn={isMestreAuth ? handleNotifyCombatTurn : undefined}
+                />
+              </div>
+            )}
+
+            {mestreTab === "direcao" && (
+              <div>
+                <MasterSceneDirectorView
+                  masterState={sceneDirectorSync.masterState}
+                  syncStatus={sceneDirectorSync.syncStatus}
+                  syncError={sceneDirectorSync.syncError}
+                  tracks={ostTracks}
+                  soundBoardEffects={soundBoardEffects}
+                  handouts={handoutsSync.handouts}
+                  savedCustomPresets={tabletopThemeSync.savedPresets}
+                  currentOstUrl={playbackState?.track_url || null}
+                  runningTimelineSceneId={runningTimelineSceneId}
+                  onStopTimeline={cancelActiveTimeline}
+                  onSaveScene={sceneDirectorSync.saveScene}
+                  onSaveSceneNodes={sceneDirectorSync.saveSceneNodes}
+                  onDuplicateScene={sceneDirectorSync.duplicateScene}
+                  onDeleteScene={sceneDirectorSync.deleteScene}
+                  onActivateScene={handleActivateDirectorScene}
+                  onDeactivateScene={handleDeactivateDirectorScene}
+                  onToggleSceneVisibility={sceneDirectorSync.toggleSceneVisibility}
+                  onSaveClock={sceneDirectorSync.saveClock}
+                  onStepClock={sceneDirectorSync.stepClock}
+                  onSetClockFilled={sceneDirectorSync.setClockSegmentsFilled}
+                  onResetClock={sceneDirectorSync.clearClockProgress}
+                  onToggleClockVisibility={sceneDirectorSync.toggleClockVisibility}
+                  onDeleteClock={sceneDirectorSync.deleteClock}
+                  roomId={currentRoomId}
+                  isRlMode={isRlMode}
+                />
+              </div>
+            )}
+
+            {mestreTab === "ost" && (
+              <div className="pt-3">
+                <MasterOstPanel musicSync={musicSync} />
+              </div>
+            )}
+
+            {mestreTab === "handouts" && (
+              <div className="pt-4">
+                <HandoutsView
+                  handouts={handoutsSync.handouts}
+                  folders={handoutsSync.folders}
+                  unreadIds={handoutsSync.unreadIds}
+                  syncStatus={handoutsSync.syncStatus}
+                  isMestre={true}
+                  players={players}
+                  onMarkAsRead={handoutsSync.markAsRead}
+                  onSaveHandout={handoutsSync.saveHandout}
+                  onDeleteHandout={handoutsSync.deleteHandout}
+                  onUpdateVisibility={handoutsSync.updateHandoutVisibility}
+                  onToggleSecret={handoutsSync.toggleHandoutSecret}
+                  onCreateFolder={handoutsSync.createFolder}
+                  onDeleteFolder={handoutsSync.deleteFolder}
+                />
+              </div>
+            )}
+
+            {mestreTab === "biblioteca" && (
+              <div className="pt-2">
+                <MasterLibraryView
+                  masterId={userUid}
+                  folders={masterLibrarySync.folders}
+                  items={masterLibrarySync.items}
+                  customAffiliations={masterLibrarySync.customAffiliations}
+                  syncStatus={masterLibrarySync.syncStatus}
+                  syncError={masterLibrarySync.syncError}
+                  players={players}
+                  localPlayerRituals={state.rituals}
+                  localPlayerName={state.name}
+                  extraFichas={extraFichas}
+                  defaultState={defaultState}
+                  currentGlobalMode={gameModeConfig.globalMode || "demologia"}
+                  isSendingDataPush={masterDataPushSync.isSending}
+                  onCreateFolder={masterLibrarySync.createFolder}
+                  onRenameFolder={masterLibrarySync.renameFolder}
+                  onDeleteFolder={masterLibrarySync.deleteFolder}
+                  onSaveItem={masterLibrarySync.saveItem}
+                  onDeleteItem={masterLibrarySync.deleteItem}
+                  onMoveItemToFolder={masterLibrarySync.moveItemToFolder}
+                  onSaveCustomAffiliation={masterLibrarySync.saveCustomAffiliation}
+                  onDeleteCustomAffiliation={masterLibrarySync.deleteCustomAffiliation}
+                  onSendDataToPlayers={masterDataPushSync.sendDataToPlayers}
+                  onInvokeCreatureSheets={handleInvokeCreatureSheets}
+                  onOpenInitiativesTab={() => setMestreTab("fichas")}
+                />
+              </div>
+            )}
+
+            {mestreTab === "criacoes" && (
+              <div className="pt-2">
+                <MasterCreationsView
+                  masterId={userUid}
+                  roomId={currentRoomId}
+                />
+              </div>
+            )}
+
+            {mestreTab === "customizacao" && (
+              <div>
+                <MasterCustomizationView
+                  roomId={currentRoomId}
+                  activeConfig={tabletopThemeSync.customization}
+                  savedPresets={tabletopThemeSync.savedPresets}
+                  syncStatus={tabletopThemeSync.syncStatus}
+                  syncError={tabletopThemeSync.syncError}
+                  isSaving={tabletopThemeSync.isSaving}
+                  onSaveCustomization={tabletopThemeSync.saveCustomization}
+                  onResetCustomization={tabletopThemeSync.resetCustomization}
+                  onSaveCustomPreset={tabletopThemeSync.saveCustomPreset}
+                  onDeleteCustomPreset={tabletopThemeSync.deleteCustomPreset}
+                />
+              </div>
+            )}
+
+            {mestreTab === "utilities" && (
+              <div className="pt-2">
+                <MasterUtilitiesView
+                  ocultistaCount={ocultistaCount}
+                  onDisconnectDefaultSheets={handleDisconnectDefaultSheets}
+                  players={players}
+                  minigameResults={minigamesSync.recentResults}
+                  isSendingMinigame={minigamesSync.isSending}
+                  onSendMinigame={minigamesSync.sendMinigame}
+                  onClearMinigameResults={minigamesSync.clearRecentResults}
+                  libraryItemsCount={masterLibrarySync.items.length}
+                  libraryFoldersCount={masterLibrarySync.folders.length}
+                  onOpenLibrary={() => setMestreTab("biblioteca")}
+                  sessionUtilities={sessionUtilitiesSync}
+                />
+              </div>
+            )}
+            </MotionTabSwitch>
+          </LazyModuleBoundary>
         </div>
       )}
 
       {currentPage === "caderno" && (
-        <div className="animate-tab-fade min-h-[100dvh] w-full flex flex-col pt-3 sm:pt-5 pb-16">
-          <CadernoDeCampoView
-            onBackToSheet={() => setCurrentPage("ficha")}
-            onOpenSidebar={() => setMenuOpen(true)}
-            userUid={userUid}
-            isOnline={isOnline}
-            playerName={state?.name || "Agente"}
-            onQuickRoll={(formula, label) => executeRoll(formula, label)}
-          />
+        <div className="min-h-[100dvh] w-full flex flex-col pt-3 sm:pt-5 pb-16">
+          <LazyModuleBoundary isRlMode={isRlMode} label="Carregando Caderno de Campo...">
+            <CadernoDeCampoView
+              onBackToSheet={handleBackToFicha}
+              onOpenSidebar={handleOpenSidebar}
+              userUid={userUid}
+              isOnline={isOnline}
+              playerName={state?.name || "Agente"}
+              onQuickRoll={(formula, label) => executeRoll(formula, label)}
+            />
+          </LazyModuleBoundary>
         </div>
       )}
+      </MotionTabSwitch>
       </main>
       </div>
 
+      <AnimatePresence>
       {useSkillModalId !== null &&
         (() => {
           const modalSkill = state.skills.find(
@@ -4320,12 +7208,13 @@ ON CONFLICT (id) DO UPDATE SET public = true;`}
           );
           if (!modalSkill) return null;
           return (
-            <div
-              className="fixed inset-0 modal-backdrop-blur z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
+            <MotionModalBackdrop
+              className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
               onClick={() => setUseSkillModalId(null)}
             >
-              <div
-                className="bg-[#0a0a0e]/95 border-t sm:border border-[#2c2c38] rounded-none w-full max-w-sm flex flex-col p-4 sm:p-5 gap-4 shadow-[0_24px_60px_rgba(0,0,0,0.85)] animate-sheet-up"
+              <MotionSheetPanel
+                data-testid="use-skill-modal"
+                className="bg-[#0a0a0e]/95 border-t sm:border border-[#2c2c38] rounded-none w-full max-w-sm flex flex-col p-4 sm:p-5 gap-4 shadow-[0_24px_60px_rgba(0,0,0,0.85)]"
                 style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom, 1rem))" }}
                 onClick={(e) => e.stopPropagation()}
               >
@@ -4334,7 +7223,10 @@ ON CONFLICT (id) DO UPDATE SET public = true;`}
                 </div>
                 <div className="flex justify-between items-center border-b border-[#1A1A1A] pb-2">
                   <h3 className="font-bold text-blood-red uppercase tracking-widest">
-                    {modalSkill.name || "Nova Skill"}
+                    <CreatureRichInlineText
+                      text={modalSkill.name || "Nova Skill"}
+                      tone="inherit"
+                    />
                   </h3>
                   <button
                     onClick={() => setUseSkillModalId(null)}
@@ -4345,6 +7237,16 @@ ON CONFLICT (id) DO UPDATE SET public = true;`}
                   </button>
                 </div>
 
+                {typeof modalSkill.desc === "string" &&
+                  modalSkill.desc.trim() !== "" && (
+                    <CreatureRichText
+                      text={modalSkill.desc}
+                      emptyText=""
+                      tone="dark"
+                      className="!text-xs text-[#b4b5c2]"
+                    />
+                  )}
+
                 <div className="h-48 overflow-y-auto bg-[#1A1A1A] p-3 border border-[#1A1A1A] rounded-none text-[13px] text-[#aaa] flex flex-col shadow-[inset_0_0_10px_#000]">
                   {state.history.length > 0 ? (
                     state.history
@@ -4353,7 +7255,7 @@ ON CONFLICT (id) DO UPDATE SET public = true;`}
                         <div
                           key={i}
                           className="log-entry"
-                          dangerouslySetInnerHTML={{ __html: h }}
+                          dangerouslySetInnerHTML={{ __html: sanitizeRollHistoryHtml(h) }}
                         />
                       ))
                   ) : (
@@ -4366,18 +7268,23 @@ ON CONFLICT (id) DO UPDATE SET public = true;`}
                 <div className="flex gap-2">
                   {modalSkill.test?.trim() !== "" && (
                     <button
-                      className="flex-1 min-h-[44px] bg-[#1a1a1a] border border-[#333] hover:bg-[#333] hover:border-gray-500 text-gray-300 hover:text-white uppercase font-bold text-xs tracking-wider rounded-none py-3 transition-all cursor-pointer touch-manipulation"
+                      data-testid="skill-retest-btn"
+                      className="flex-1 min-h-[44px] bg-[#1a1a1a] border border-[#333] hover:bg-[#333] hover:border-gray-500 text-gray-300 hover:text-white uppercase font-bold text-xs tracking-wider rounded-none py-3 transition-colors cursor-pointer touch-manipulation"
                       onClick={() => {
                         useSkill(modalSkill, "test");
                         setSkillModalTested(true);
                       }}
                     >
-                      ROLA TESTE (-{modalSkill.cost || 0} PE)
+                      {skillModalTested
+                        ? `REPETIR TESTE (-${modalSkill.cost || 0} PE)`
+                        : `ROLA TESTE (-${modalSkill.cost || 0} PE)`}
                     </button>
                   )}
                   {modalSkill.damage?.trim() !== "" && (
                     <button
-                      className="flex-1 min-h-[44px] bg-gradient-to-r from-[#900] to-[var(--blood-red)] text-white hover:brightness-125 uppercase font-bold text-xs tracking-wider rounded-none py-3 transition-all border-none cursor-pointer touch-manipulation"
+                      data-testid="skill-roll-damage-btn"
+                      disabled={Boolean(modalSkill.needsTest && !skillModalTested)}
+                      className="flex-1 min-h-[44px] bg-gradient-to-r from-[#900] to-[var(--blood-red)] text-white hover:brightness-125 disabled:opacity-40 disabled:cursor-not-allowed uppercase font-bold text-xs tracking-wider rounded-none py-3 transition-[filter,opacity] duration-150 border-none cursor-pointer touch-manipulation"
                       onClick={() => {
                         if (modalSkill.needsTest && !skillModalTested) {
                           addToHistory(
@@ -4392,51 +7299,192 @@ ON CONFLICT (id) DO UPDATE SET public = true;`}
                     </button>
                   )}
                 </div>
-              </div>
-            </div>
+              </MotionSheetPanel>
+            </MotionModalBackdrop>
           );
         })()}
-      </div>
+      </AnimatePresence>
 
-      {/* Notificação flutuante com auto-dismiss para resultados de rolagem */}
-      <RollNotificationToast
-        roll={lastRollResult}
-        onDismiss={() => setLastRollResult(null)}
+      <AnimatePresence>
+        {useRitualModalId !== null &&
+          (() => {
+            const modalRitual = state.rituals.find(
+              (r) => r.id === useRitualModalId,
+            );
+            if (!modalRitual) return null;
+            return (
+              <UseRitualModal
+                ritual={modalRitual}
+                history={state.history}
+                lastOutcome={ritualModalOutcome}
+                onCastTest={(r) => castRitualTest(r)}
+                onRollDamage={(r) => castRitualDamage(r, true)}
+                onClose={() => {
+                  setUseRitualModalId(null);
+                  setRitualModalOutcome(null);
+                }}
+              />
+            );
+          })()}
+      </AnimatePresence>
+
+      <UltimoSuspiroMinigameModal
+        isOpen={isUltimoSuspiroModalOpen}
+        characterName={state.name || "Personagem"}
+        vit={extractVitAttribute(state.variables)}
+        maxHp={state.hp.max}
+        ultimoSuspiro={state.ultimoSuspiro}
+        onAttemptStart={handleUltimoSuspiroAttemptStart}
+        onResolve={handleUltimoSuspiroResolve}
+        onResolveCoinFlip={handleUltimoSuspiroCoinFlip}
+        onClose={() => setIsUltimoSuspiroModalOpen(false)}
       />
 
-      {/* Notificação discreta quando um novo Handout é compartilhado ou segredo revelado */}
+      {isMestreAuth && (
+        <PdiEditorModal
+          isOpen={isPdiModalOpen}
+          initialPdi={editingPdiItem}
+          targetName={state.name || "Personagem"}
+          onClose={() => {
+            setIsPdiModalOpen(false);
+            setEditingPdiItem(null);
+          }}
+          onSave={handleSaveActiveSheetPdi}
+          onDelete={handleDeleteActiveSheetPdi}
+        />
+      )}
+
+      {!isRlMode && (
+        <ProfileSelectorModal
+          isOpen={isProfileModalOpen}
+          currentProfile={normalizeCharacterProfile(state.profile)}
+          lv={normalizeLevel(
+            state.lv,
+            state.variables,
+            normalizeCharacterProfile(state.profile),
+          )}
+          variables={state.variables}
+          characterName={state.name || "Personagem"}
+          onSelect={handleSelectProfile}
+          onClose={() => setIsProfileModalOpen(false)}
+        />
+      )}
+
+      <RollNotificationToast
+        roll={rollToast}
+        onDismiss={dismissRollToast}
+        isRlMode={false}
+        durationSec={playerSettings.notificationDurationSec}
+      />
+
       <HandoutNotificationToast
-        event={handoutNotification}
-        onDismiss={() => setHandoutNotification(null)}
-        onOpenHandout={(handoutId) => {
-          markAllHandoutsSeen();
-          setQuickViewingHandoutId(handoutId);
+        notification={handoutsSync.toastNotification}
+        onDismiss={handoutsSync.dismissToast}
+        durationSec={playerSettings.notificationDurationSec}
+        onOpenHandout={(handout) => {
+          handoutsSync.markAsRead(handout.id);
+          setQuickViewHandout(handout);
         }}
       />
 
-      {/* Visualizador rápido de Handout quando aberto direto pela notificação */}
-      {quickViewingHandoutId && (
-        <HandoutViewerModal
-          handout={
-            handouts.find((h) => h.id === quickViewingHandoutId) || null
-          }
-          folderName={
-            handouts.find((h) => h.id === quickViewingHandoutId)?.folderId
-              ? handoutFolders.find(
-                  (f) =>
-                    f.id ===
-                    handouts.find((h) => h.id === quickViewingHandoutId)
-                      ?.folderId
-                )?.name
-              : undefined
-          }
-          isMestre={isMestreAuth}
-          onClose={() => setQuickViewingHandoutId(null)}
-          onToggleRevealSecret={
-            isMestreAuth ? handleToggleRevealSecret : undefined
-          }
-        />
+      {(activeQuickViewHandout || hasOpenedQuickHandout) && (
+        <Suspense fallback={null}>
+          <HandoutViewerModal
+            handout={activeQuickViewHandout}
+            isMestre={isMestreAuth}
+            folderName={quickViewFolderName}
+            onClose={handleCloseQuickViewHandout}
+            onToggleRevealSecret={
+              isMestreAuth ? handoutsSync.toggleHandoutSecret : undefined
+            }
+          />
+        </Suspense>
       )}
+
+      {(minigamesSync.activeAssignment || hasOpenedMinigame) &&
+        (!sessionUtilitiesSync.isPauseActiveForPlayers ||
+          !minigamesSync.activeAssignment ||
+          Boolean(
+            sessionUtilitiesSync.pauseState?.allowedMinigames.includes(
+              minigamesSync.activeAssignment.config.type,
+            ),
+          )) && (
+          <Suspense fallback={null}>
+            <PlayerMinigameOverlay
+              assignment={minigamesSync.activeAssignment}
+              onFinish={minigamesSync.submitResult}
+              onDismiss={minigamesSync.dismissActiveMinigame}
+            />
+          </Suspense>
+        )}
+
+      {sessionUtilitiesSync.isPauseActiveForPlayers && (
+        <Suspense fallback={null}>
+          <PlayerPauseOverlay
+            isOpen={sessionUtilitiesSync.isPauseActiveForPlayers}
+            pauseState={sessionUtilitiesSync.pauseState}
+            isRlMode={isRlMode}
+            playerSettings={playerSettings}
+            onUpdatePlayerSettings={updatePlayerSettings}
+            onResetPlayerSettings={resetPlayerSettings}
+            wakeLock={wakeLock}
+            currentOstVolume={playbackState?.volume ?? 1}
+            isOstPlaying={Boolean(playbackState?.is_playing)}
+            onTestSound={() => {
+              unlockDiceAudioContext();
+              playDiceRollSound({
+                ostAudioAccepted: true,
+                critical: "normal",
+                enabled: true,
+              });
+            }}
+            onTestNotification={() =>
+              setRollToast({
+                id: Date.now(),
+                formula: "Teste de Notificação",
+                result: "OK",
+                details: `Duração configurada: ${playerSettings.notificationDurationSec}s`,
+                critical: "normal",
+                kind: "roll",
+              })
+            }
+            onRequestMasterAuth={() => setShowPasswordModal(true)}
+            hasAvailablePoll={Boolean(
+              sessionUtilitiesSync.activePoll &&
+                !sessionUtilitiesSync.isPollPopupOpen,
+            )}
+            onOpenPoll={sessionUtilitiesSync.reopenPollPopup}
+          />
+        </Suspense>
+      )}
+
+      {sessionUtilitiesSync.isPollPopupOpen && (
+        <Suspense fallback={null}>
+          <PlayerPollModal
+            isOpen={sessionUtilitiesSync.isPollPopupOpen}
+            poll={sessionUtilitiesSync.activePoll}
+            results={sessionUtilitiesSync.pollResults}
+            isClosed={sessionUtilitiesSync.isPollClosedNow}
+            remainingSeconds={sessionUtilitiesSync.pollRemainingSeconds}
+            isSubmitting={sessionUtilitiesSync.isSubmittingVote}
+            onVote={sessionUtilitiesSync.castVote}
+            onClose={sessionUtilitiesSync.dismissPollPopup}
+          />
+        </Suspense>
+      )}
+
+      {isMestreAuth && (
+        <Suspense fallback={null}>
+          <MasterMinigameNotificationToast
+            notification={minigamesSync.toastNotification}
+            onDismiss={minigamesSync.dismissToast}
+          />
+        </Suspense>
+      )}
+
+      <PlayerDataPushFadeOverlay phase={masterDataPushSync.fadePhase} />
+      </div>
     </div>
+    </MotionConfig>
   );
 }

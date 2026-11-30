@@ -14,114 +14,107 @@ export interface HandoutItem {
   description?: string;
   type: HandoutType;
   folderId: string | null;
+  // Frente
   content: string;
-  imageUrl?: string;
-  hasBackSide?: boolean;
-  backText?: string;
-  backImageUrl?: string;
-  secretText?: string;
-  secretImageUrl?: string;
+  imageUrl: string;
+  // Costas do papel / Verso
+  hasBackSide: boolean;
+  backText: string;
+  backImageUrl: string;
+  // Segredo revelável em tempo real
+  secretText: string;
+  secretImageUrl: string;
   secretRevealed: boolean;
+  // Visibilidade
   visibility: HandoutVisibility;
   sharedWith: string[];
+  // Metadados
   createdAt: number;
   updatedAt: number;
-  sharedAt?: number;
-  secretRevealedAt?: number;
 }
 
-export interface HandoutsVaultData {
+export interface HandoutsVaultPayload {
+  items: HandoutItem[];
   folders: HandoutFolder[];
-  handouts: HandoutItem[];
   updatedAt: number;
 }
 
 export interface HandoutBroadcastEvent {
-  eventId: string;
-  action: "shared" | "secret_revealed" | "updated" | "deleted";
+  type: "shared" | "secret_revealed" | "updated" | "deleted";
   handoutId: string;
-  title: string;
-  type: HandoutType;
-  visibility: HandoutVisibility;
-  sharedWith: string[];
+  visibility?: HandoutVisibility;
+  sharedWith?: string[];
+  handout?: HandoutItem;
+  timestamp: number;
+  senderNonce?: string;
+}
+
+export interface HandoutToastNotification {
+  id: string;
+  handout: HandoutItem;
+  reason: "shared" | "secret_revealed";
   timestamp: number;
 }
 
-export const HANDOUT_MASTER_RECORD_ID = "HANDOUTS_MASTER";
-export const HANDOUT_SHARED_RECORD_ID = "HANDOUTS_SHARED";
-export const HANDOUT_INDIV_PREFIX = "HANDOUTS_INDIV_";
-
 export const HANDOUT_TYPE_META: Record<
   HandoutType,
-  { label: string; shortLabel: string }
+  { label: string; shortLabel: string; accentClass: string; borderClass: string }
 > = {
-  documento: { label: "Documentos e Cartas", shortLabel: "Documento" },
-  imagem: { label: "Imagens e Fotografias", shortLabel: "Imagem" },
-  texto: { label: "Textos e Anotações", shortLabel: "Texto" },
-  pista: { label: "Pistas e Evidências", shortLabel: "Pista" },
-  outro: { label: "Outros Materiais", shortLabel: "Outro" },
+  documento: {
+    label: "Documentos e Cartas",
+    shortLabel: "Documento",
+    accentClass: "text-amber-300",
+    borderClass: "border-amber-500/40",
+  },
+  imagem: {
+    label: "Imagens e Fotografias",
+    shortLabel: "Imagem",
+    accentClass: "text-sky-300",
+    borderClass: "border-sky-500/40",
+  },
+  texto: {
+    label: "Textos e Anotações",
+    shortLabel: "Texto",
+    accentClass: "text-zinc-200",
+    borderClass: "border-zinc-500/40",
+  },
+  pista: {
+    label: "Pistas e Evidências",
+    shortLabel: "Pista",
+    accentClass: "text-[#ff6b72]",
+    borderClass: "border-[#d30000]/50",
+  },
+  outro: {
+    label: "Outros Materiais",
+    shortLabel: "Outro",
+    accentClass: "text-emerald-300",
+    borderClass: "border-emerald-500/40",
+  },
 };
 
-export const sanitizeHandoutForPlayer = (item: HandoutItem): HandoutItem => {
-  const revealed = Boolean(item.secretRevealed);
-  return {
-    ...item,
-    secretText: revealed ? item.secretText || "" : "",
-    secretImageUrl: revealed ? item.secretImageUrl || "" : "",
-  };
-};
-
-export const normalizeHandoutItem = (raw: any): HandoutItem => {
-  const validTypes: HandoutType[] = [
-    "documento",
-    "imagem",
-    "texto",
-    "pista",
-    "outro",
-  ];
-  const validVis: HandoutVisibility[] = ["private", "all", "individual"];
-
-  const type: HandoutType = validTypes.includes(raw?.type)
-    ? raw.type
-    : "documento";
-  const visibility: HandoutVisibility = validVis.includes(raw?.visibility)
-    ? raw.visibility
-    : "private";
-
-  return {
-    id: String(raw?.id || crypto.randomUUID()),
-    title: String(raw?.title || "Sem título"),
-    description: raw?.description ? String(raw.description) : "",
-    type,
-    folderId: raw?.folderId ? String(raw.folderId) : null,
-    content: String(raw?.content || ""),
-    imageUrl: raw?.imageUrl ? String(raw.imageUrl) : "",
-    hasBackSide: Boolean(raw?.hasBackSide),
-    backText: raw?.backText ? String(raw.backText) : "",
-    backImageUrl: raw?.backImageUrl ? String(raw.backImageUrl) : "",
-    secretText: raw?.secretText ? String(raw.secretText) : "",
-    secretImageUrl: raw?.secretImageUrl ? String(raw.secretImageUrl) : "",
-    secretRevealed: Boolean(raw?.secretRevealed),
-    visibility,
-    sharedWith: Array.isArray(raw?.sharedWith)
-      ? raw.sharedWith.map((s: any) => String(s))
-      : [],
-    createdAt: Number(raw?.createdAt) || Date.now(),
-    updatedAt: Number(raw?.updatedAt) || Date.now(),
-    sharedAt: raw?.sharedAt ? Number(raw.sharedAt) : undefined,
-    secretRevealedAt: raw?.secretRevealedAt
-      ? Number(raw.secretRevealedAt)
-      : undefined,
-  };
-};
-
-export const normalizeHandoutFolders = (raw: any): HandoutFolder[] => {
-  if (!Array.isArray(raw)) return [];
-  return raw
-    .filter((f) => f && f.id && f.name)
-    .map((f) => ({
-      id: String(f.id),
-      name: String(f.name).trim(),
-      createdAt: Number(f.createdAt) || Date.now(),
-    }));
+export const HANDOUT_VISIBILITY_META: Record<
+  HandoutVisibility,
+  { label: string; shortLabel: string; colorClass: string; borderClass: string; bgClass: string }
+> = {
+  private: {
+    label: "Privado (Mestre)",
+    shortLabel: "Privado",
+    colorClass: "text-zinc-400",
+    borderClass: "border-zinc-700",
+    bgClass: "bg-zinc-900/80",
+  },
+  all: {
+    label: "Todos os Jogadores",
+    shortLabel: "Todos",
+    colorClass: "text-emerald-300",
+    borderClass: "border-emerald-500/50",
+    bgClass: "bg-emerald-950/35",
+  },
+  individual: {
+    label: "Individual (Selecionados)",
+    shortLabel: "Individual",
+    colorClass: "text-amber-300",
+    borderClass: "border-amber-500/50",
+    bgClass: "bg-amber-950/35",
+  },
 };

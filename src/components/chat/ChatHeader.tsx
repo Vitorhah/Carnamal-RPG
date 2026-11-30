@@ -8,20 +8,21 @@ interface ChatHeaderProps {
   syncStatus?: SyncStatus;
 }
 
-export function ChatHeader({
+export const ChatHeader = React.memo(function ChatHeader({
   roomId,
   onlineCount = 1,
   syncStatus = "connected",
 }: ChatHeaderProps) {
   return (
-    <header className="relative w-full bg-[var(--surface-card)] border-b-2 border-[var(--preto-tinta)] px-4 py-3 select-none z-20 rounded-none">
+    <header className="relative w-full shrink-0 bg-[var(--op-bg-secondary)] border-b border-[var(--op-border)] px-4 py-3 select-none z-20 rounded-none">
       <div className="max-w-5xl mx-auto flex items-center justify-between gap-3">
         {/* Lado Esquerdo: Ícone e Nome da Sala */}
         <div className="flex items-center gap-3 min-w-0">
-          <div className="relative w-9 h-9 flex items-center justify-center bg-[var(--vermelho-circo)] text-[var(--creme-papel)] border-2 border-[var(--preto-tinta)] shadow-[2px_2px_0px_var(--preto-tinta)] shrink-0 rounded-none">
+          {/* Ícone de Chat com badge sutil de conexão */}
+          <div className="relative w-9 h-9 flex items-center justify-center bg-[rgba(181,42,48,0.15)] text-[var(--op-red-bright)] border border-[var(--op-border)] shrink-0 rounded-none">
             <MessageSquare size={17} />
             <span
-              className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 border border-[var(--preto-tinta)] rounded-none ${
+              className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 border border-[#0d0d12] rounded-none ${
                 syncStatus === "connected"
                   ? "bg-emerald-500"
                   : syncStatus === "connecting"
@@ -44,16 +45,16 @@ export function ChatHeader({
 
           <div className="flex flex-col min-w-0">
             <div className="flex items-center gap-2">
-              <h1 className="carnamal-heading text-xs sm:text-sm truncate">
-                ★ Chat da Mesa
+              <h1 className="text-xs sm:text-sm font-mono font-bold uppercase tracking-wider text-white truncate">
+                Chat da Mesa
               </h1>
-              <span className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-mono font-bold uppercase bg-[var(--surface-input)] text-[var(--text-primary)] border border-[var(--preto-tinta)] rounded-none">
+              <span className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-mono uppercase bg-[#161620] text-[#828392] border border-[var(--op-border)] rounded-none">
                 {roomId}
               </span>
             </div>
 
-            <div className="flex items-center gap-1.5 text-[11px] font-mono font-bold text-[var(--text-secondary)]">
-              <Users size={11} />
+            <div className="flex items-center gap-1.5 text-[11px] font-mono text-[#828392]">
+              <Users size={11} className="text-[#9ca3af]" />
               <span>
                 {onlineCount} {onlineCount === 1 ? "jogador na sessão" : "jogadores na sessão"}
               </span>
@@ -63,4 +64,4 @@ export function ChatHeader({
       </div>
     </header>
   );
-}
+});
