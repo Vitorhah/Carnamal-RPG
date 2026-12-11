@@ -163,20 +163,20 @@ const HudCharacterIdentity = memo<HudCharacterIdentityProps>(
       />
       <div
         data-testid="sheet-ep-lv-row"
-        className="-mt-1 mb-1.5 inline-flex items-center justify-center gap-3 leading-none px-3 py-1 bg-[#0b0b0e]/80 border border-[#8f171c]/55 shadow-[0_2px_10px_rgba(0,0,0,0.6)]"
+        className="-mt-1 mb-1.5 inline-flex items-center justify-center gap-3 leading-none"
       >
         <div
           data-testid="sheet-ep-indicator"
-          className="pointer-events-none select-none cursor-default inline-flex items-baseline justify-center gap-1.5 font-mono text-[11px] sm:text-[12px] font-bold uppercase tracking-[0.2em] leading-none [text-shadow:0_1px_2px_rgba(0,0,0,0.85)]"
+          className="sheet-meta-text-outline pointer-events-none select-none cursor-default inline-flex items-baseline justify-center gap-1.5 font-mono text-[12px] sm:text-[13px] font-bold uppercase tracking-[0.2em] leading-none"
         >
           <span className="text-[#ef4444]">EP</span>
-          <span className="text-[#f4f4f5] tabular-nums">
+          <span className="text-[#ffffff] tabular-nums">
             {normalizeEpValue(ep, 0)}%
           </span>
         </div>
         <span
           aria-hidden="true"
-          className="pointer-events-none select-none font-mono text-[10px] text-[#6a6a78] leading-none"
+          className="sheet-meta-text-outline pointer-events-none select-none font-mono text-[11px] font-bold text-[#c4c5d2] leading-none"
         >
           |
         </span>

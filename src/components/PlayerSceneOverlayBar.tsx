@@ -9,6 +9,7 @@ import {
 export interface PlayerSceneOverlayBarProps {
   publicState: PublicSceneDirectorState;
   isRlMode?: boolean;
+  extraTopClearance?: boolean;
 }
 
 /**
@@ -18,6 +19,7 @@ export interface PlayerSceneOverlayBarProps {
 export const PlayerSceneOverlayBar: React.FC<PlayerSceneOverlayBarProps> = ({
   publicState,
   isRlMode = false,
+  extraTopClearance = false,
 }) => {
   const [collapsed, setCollapsed] = useState(false);
 
@@ -30,7 +32,9 @@ export const PlayerSceneOverlayBar: React.FC<PlayerSceneOverlayBarProps> = ({
     <section
       aria-label="Relógios de Tensão"
       data-testid="player-scene-overlay-bar"
-      className="w-full max-w-7xl mx-auto px-2.5 sm:px-4 lg:px-6 pt-14 lg:pt-4 pb-0 font-mono"
+      className={`w-full max-w-7xl mx-auto px-2.5 sm:px-4 lg:px-6 ${
+        extraTopClearance ? "pt-[4.75rem]" : "pt-14"
+      } pb-0 font-mono`}
     >
       <div
         className={`bg-[#0b0b10]/95 border rounded-none transition-colors ${

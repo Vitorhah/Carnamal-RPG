@@ -15,6 +15,7 @@ import {
   FolderOpen,
   LogOut,
   Settings,
+  Home,
 } from "lucide-react";
 import { GameMode } from "../types";
 import { DEMOLOGIA_LOGO_URL } from "../constants/branding";
@@ -38,6 +39,8 @@ export interface NavigationSidebarProps {
   unreadHandoutsCount?: number;
   onLogoutMaster?: () => void;
   customization?: TabletopCustomizationConfig;
+  isBaseUnlocked?: boolean;
+  onOpenBaseAccessModal?: () => void;
 }
 
 export const NavigationSidebar = React.memo(function NavigationSidebar({
@@ -55,6 +58,8 @@ export const NavigationSidebar = React.memo(function NavigationSidebar({
   unreadHandoutsCount = 0,
   onLogoutMaster,
   customization,
+  isBaseUnlocked = false,
+  onOpenBaseAccessModal,
 }: NavigationSidebarProps) {
   const isRlMode = gameMode === "rl";
   const effectiveBranding = customization
@@ -156,6 +161,19 @@ export const NavigationSidebar = React.memo(function NavigationSidebar({
       isActive: currentPage === "handouts",
       badgeCount: !isMestreAuth && unreadHandoutsCount > 0 ? unreadHandoutsCount : undefined,
       onClick: () => setCurrentPage("handouts"),
+    },
+    {
+      id: "base",
+      label: "Base",
+      icon: Home,
+      isActive: currentPage === "base",
+      onClick: () => {
+        if (isBaseUnlocked || isMestreAuth) {
+          setCurrentPage("base");
+        } else if (onOpenBaseAccessModal) {
+          onOpenBaseAccessModal();
+        }
+      },
     },
     {
       id: "conexao",

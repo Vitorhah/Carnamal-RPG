@@ -18,11 +18,15 @@ import {
   LayoutTemplate,
 } from "lucide-react";
 import { GameMode } from "../types";
+import type { DayPeriod } from "../types/dayCycle";
 import type { TabletopCustomizationConfig } from "../types/tabletopCustomization";
 import {
   isDefaultTabletopCustomization,
   resolveEffectiveBranding,
 } from "../utils/tabletopCustomization";
+import { DayIconSvg, NightIconSvg } from "./DayNightIcons";
+import { DayCycleCornerBadge } from "./DayCycleCornerBadge";
+import { TemperatureIndicator } from "./TemperatureIndicator";
 import { motion } from "motion/react";
 import { SNAPPY_SPRING } from "./MotionPrimitives";
 
@@ -34,6 +38,7 @@ export type MasterTabId =
   | "biblioteca"
   | "criacoes"
   | "customizacao"
+  | "dias"
   | "utilities";
 
 export interface MasterHeaderBarProps {
@@ -55,6 +60,10 @@ export interface MasterHeaderBarProps {
   onOpenModeModal?: () => void;
   onLogoutMaster?: () => void;
   customization?: TabletopCustomizationConfig;
+  dayCount?: number;
+  dayPeriod?: DayPeriod;
+  dayFormattedTime?: string;
+  dayMinuteOfDay?: number;
 }
 
 export function MasterHeaderBar({
@@ -75,6 +84,10 @@ export function MasterHeaderBar({
   onOpenModeModal,
   onLogoutMaster,
   customization,
+  dayCount = 1,
+  dayPeriod = "day",
+  dayFormattedTime = "08:00",
+  dayMinuteOfDay = 8 * 60,
 }: MasterHeaderBarProps) {
   const isCustomThemeActive = customization
     ? !isDefaultTabletopCustomization(customization)
@@ -126,6 +139,12 @@ export function MasterHeaderBar({
       isActiveTrack: isCustomThemeActive,
     },
     {
+      id: "dias" as const,
+      label: "Dias",
+      icon: dayPeriod === "night" ? NightIconSvg : DayIconSvg,
+      count: dayCount,
+    },
+    {
       id: "utilities" as const,
       label: "Utilities",
       icon: Wrench,
@@ -136,9 +155,9 @@ export function MasterHeaderBar({
   return (
     <header className="master-header-bar w-full bg-[#0c0c10]/[0.98] border-b border-[#202028] sticky top-0 z-30 font-mono transition-colors duration-200">
       <div className="max-w-7xl mx-auto px-2.5 sm:px-4">
-        <div className="flex flex-wrap xl:flex-nowrap items-center justify-between gap-2 py-2.5">
+        <div className="flex flex-wrap 2xl:flex-nowrap items-center justify-between gap-2 py-2.5">
           {/* Esquerda: Botão Sidebar (Mobile) + Voltar + Abas com indicador inferior animado */}
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full min-w-0">
+          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar max-w-full min-w-0">
             {onOpenMenu && (
               <button
                 type="button"
@@ -174,7 +193,7 @@ export function MasterHeaderBar({
                     data-testid={`mestre-tab-${tab.id}`}
                     onClick={() => setActiveTab(tab.id)}
                     aria-current={isActive ? "page" : undefined}
-                    className={`relative flex items-center gap-1.5 px-2.5 xl:px-3 min-h-[40px] text-xs font-mono uppercase tracking-wider rounded-none transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97] cursor-pointer select-none touch-manipulation shrink-0 border ${
+                    className={`relative flex items-center gap-1.5 px-2 2xl:px-2.5 min-h-[40px] text-xs font-mono uppercase tracking-wider rounded-none transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97] cursor-pointer select-none touch-manipulation shrink-0 border ${
                       isActive
                         ? "bg-[#190a0d] text-white border-[#8f171c]/70 font-bold shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
                         : "bg-transparent text-[#828392] border-transparent hover:text-[#d4d4dc] hover:bg-white/[0.03]"
@@ -320,6 +339,24 @@ export function MasterHeaderBar({
                 <span className="hidden sm:inline">Sair</span>
               </button>
             )}
+
+            <div className="inline-flex items-center gap-1.5 shrink-0">
+              <TemperatureIndicator
+                variant="inline"
+                day={dayCount}
+                minuteOfDay={dayMinuteOfDay}
+                isRlMode={currentGlobalMode === "rl"}
+                onClick={() => setActiveTab("dias")}
+              />
+              <DayCycleCornerBadge
+                variant="inline"
+                day={dayCount}
+                period={dayPeriod}
+                formattedTime={dayFormattedTime}
+                isRlMode={currentGlobalMode === "rl"}
+                onClick={() => setActiveTab("dias")}
+              />
+            </div>
           </div>
         </div>
       </div>

@@ -1,0 +1,582 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%">
+  <defs>
+    <!-- 1. BASE MIDNIGHT CRUMPLED PAPER GRADIENT (NOCTURNAL CARNAMAL / DEMOLOGIA) -->
+    <linearGradient id="nightPaperBase" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0a0c18" />
+      <stop offset="42%" stop-color="#121629" />
+      <stop offset="76%" stop-color="#0b0c17" />
+      <stop offset="100%" stop-color="#05060c" />
+    </linearGradient>
+
+    <linearGradient id="nightFoldLight" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2c3558" stop-opacity="0.22" />
+      <stop offset="50%" stop-color="#111426" stop-opacity="0" />
+      <stop offset="100%" stop-color="#030408" stop-opacity="0.42" />
+    </linearGradient>
+
+    <!-- 2. NOCTURNAL MOONLIT GINGHAM PLAID PATTERN (TRUE 1:1 SQUARES AT ANY VIEWPORT) -->
+    <pattern id="nightGinghamPlaid" width="84" height="84" patternUnits="userSpaceOnUse">
+      <!-- Base moonlit slate-linen -->
+      <rect width="84" height="84" fill="#292d3e" />
+      <!-- Horizontal & vertical dark nocturnal burgundy-indigo bands -->
+      <rect x="0" y="0" width="84" height="42" fill="#2b1221" fill-opacity="0.62" />
+      <rect x="0" y="0" width="42" height="84" fill="#181c31" fill-opacity="0.68" />
+      <!-- Deep obsidian-crimson intersection square -->
+      <rect x="0" y="0" width="42" height="42" fill="#140914" fill-opacity="0.92" />
+      <!-- Subtle horizontal weave threads -->
+      <g stroke="#06070d" stroke-opacity="0.28" stroke-width="1">
+        <line x1="0" y1="3" x2="84" y2="3" />
+        <line x1="0" y1="9" x2="84" y2="9" />
+        <line x1="0" y1="15" x2="84" y2="15" />
+        <line x1="0" y1="21" x2="84" y2="21" />
+        <line x1="0" y1="27" x2="84" y2="27" />
+        <line x1="0" y1="33" x2="84" y2="33" />
+        <line x1="0" y1="39" x2="84" y2="39" />
+        <line x1="0" y1="45" x2="84" y2="45" />
+        <line x1="0" y1="51" x2="84" y2="51" />
+        <line x1="0" y1="57" x2="84" y2="57" />
+        <line x1="0" y1="63" x2="84" y2="63" />
+        <line x1="0" y1="69" x2="84" y2="69" />
+        <line x1="0" y1="75" x2="84" y2="75" />
+        <line x1="0" y1="81" x2="84" y2="81" />
+      </g>
+      <!-- Faint cool silver vertical weave threads -->
+      <g stroke="#9fb0d9" stroke-opacity="0.09" stroke-width="1">
+        <line x1="6" y1="0" x2="6" y2="84" />
+        <line x1="18" y1="0" x2="18" y2="84" />
+        <line x1="30" y1="0" x2="30" y2="84" />
+        <line x1="48" y1="0" x2="48" y2="84" />
+        <line x1="60" y1="0" x2="60" y2="84" />
+        <line x1="72" y1="0" x2="72" y2="84" />
+      </g>
+      <!-- Subtle diagonal twill accent -->
+      <path d="M42,0 L84,42 M56,0 L84,28 M70,0 L84,14 M42,14 L70,42 M42,28 L56,42" stroke="#0b0914" stroke-opacity="0.22" stroke-width="1.2" />
+      <path d="M0,42 L42,84 M14,42 L42,70 M28,42 L42,56 M0,56 L28,84 M0,70 L14,84" stroke="#0b0914" stroke-opacity="0.22" stroke-width="1.2" />
+    </pattern>
+
+    <!-- 3. TORN SCRAPBOOK MASK (MATCHES DAY BACKGROUND SILHOUETTE) -->
+    <clipPath id="tornPlaidClipNight" clipPathUnits="objectBoundingBox">
+      <path d="
+        M 0,0
+        L 0.04,0
+        L 0.09,0.02
+        L 0.14,0.032
+        L 0.21,0.036
+        L 0.27,0.052
+        L 0.34,0.068
+        L 0.41,0.088
+        L 0.49,0.096
+        L 0.54,0.128
+        L 0.58,0.162
+        L 0.65,0.178
+        L 0.72,0.198
+        L 0.77,0.236
+        L 0.82,0.285
+        L 0.88,0.326
+        L 0.94,0.355
+        L 1.0,0.375
+        L 1.0,0.545
+        L 0.97,0.57
+        L 0.955,0.61
+        L 0.945,0.652
+        L 0.90,0.678
+        L 0.84,0.705
+        L 0.80,0.745
+        L 0.78,0.82
+        L 0.79,0.92
+        L 0.77,1.0
+        L 0,1.0
+        Z
+      " />
+    </clipPath>
+
+    <!-- 4. MOONLIGHT & NOCTURNAL WAX SEAL GRADIENTS -->
+    <radialGradient id="moonGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#dbeafe" stop-opacity="0.48" />
+      <stop offset="35%" stop-color="#7c93c8" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#1e2747" stop-opacity="0" />
+    </radialGradient>
+
+    <radialGradient id="nightWaxOuter" cx="38%" cy="32%" r="68%">
+      <stop offset="0%" stop-color="#5c1322" />
+      <stop offset="52%" stop-color="#380812" />
+      <stop offset="88%" stop-color="#20040a" />
+      <stop offset="100%" stop-color="#100205" />
+    </radialGradient>
+
+    <radialGradient id="nightWaxInner" cx="42%" cy="38%" r="60%">
+      <stop offset="0%" stop-color="#480c18" />
+      <stop offset="70%" stop-color="#2c060e" />
+      <stop offset="100%" stop-color="#190308" />
+    </radialGradient>
+
+    <!-- 5. ENHANCED NIGHT FAIRY LIGHT & CANDLE GLOW GRADIENTS -->
+    <radialGradient id="nightFairyGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fffef0" stop-opacity="1" />
+      <stop offset="26%" stop-color="#ffe18c" stop-opacity="0.92" />
+      <stop offset="60%" stop-color="#f09835" stop-opacity="0.38" />
+      <stop offset="100%" stop-color="#a8430c" stop-opacity="0" />
+    </radialGradient>
+
+    <radialGradient id="nightCandleAura" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffe494" stop-opacity="0.82" />
+      <stop offset="42%" stop-color="#e3731e" stop-opacity="0.34" />
+      <stop offset="100%" stop-color="#8a1d06" stop-opacity="0" />
+    </radialGradient>
+
+    <linearGradient id="nightCandleBody" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#290409" />
+      <stop offset="28%" stop-color="#7c1018" />
+      <stop offset="48%" stop-color="#a8242b" />
+      <stop offset="74%" stop-color="#5a080e" />
+      <stop offset="100%" stop-color="#1e0205" />
+    </linearGradient>
+
+    <linearGradient id="nightFlameGrad" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="42%" stop-color="#ffe885" />
+      <stop offset="84%" stop-color="#f58b1f" />
+      <stop offset="100%" stop-color="#c43806" />
+    </linearGradient>
+
+    <!-- 6. NOCTURNAL BAUBLE & BOW GRADIENTS -->
+    <radialGradient id="nightBaubleVelvet" cx="34%" cy="30%" r="68%">
+      <stop offset="0%" stop-color="#6e131e" />
+      <stop offset="55%" stop-color="#420710" />
+      <stop offset="100%" stop-color="#1a0206" />
+    </radialGradient>
+
+    <linearGradient id="nightVelvetBow" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#220b15" />
+      <stop offset="50%" stop-color="#12040a" />
+      <stop offset="100%" stop-color="#070104" />
+    </linearGradient>
+
+    <linearGradient id="nightWickerBasket" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#120d0a" />
+      <stop offset="38%" stop-color="#2c2017" />
+      <stop offset="72%" stop-color="#1e150e" />
+      <stop offset="100%" stop-color="#0d0906" />
+    </linearGradient>
+
+    <!-- 7. DEEP MIDNIGHT VIGNETTE FOR CRISP UI CONTRAST -->
+    <radialGradient id="nightVignette" cx="48%" cy="46%" r="72%">
+      <stop offset="0%" stop-color="#060812" stop-opacity="0.08" />
+      <stop offset="68%" stop-color="#05060f" stop-opacity="0.30" />
+      <stop offset="100%" stop-color="#020308" stop-opacity="0.68" />
+    </radialGradient>
+  </defs>
+
+  <!-- ==================== LAYER 1: MIDNIGHT INDIGO CRUMPLED PAPER BASE ==================== -->
+  <rect width="100%" height="100%" fill="url(#nightPaperBase)" />
+  <svg width="100%" height="100%" viewBox="0 0 1000 1000" preserveAspectRatio="none">
+    <!-- Subtle moonlit crease folds -->
+    <polygon points="410,0 560,0 520,240 430,150" fill="url(#nightFoldLight)" />
+    <polygon points="560,0 780,0 840,290 520,240" fill="#060711" fill-opacity="0.40" />
+    <polygon points="780,0 1000,0 1000,390 840,290" fill="url(#nightFoldLight)" />
+    <polygon points="760,640 1000,520 1000,1000 740,1000" fill="#05060e" fill-opacity="0.46" />
+    <polyline points="428,0 445,160 580,260 885,335 1000,382" fill="none" stroke="#030409" stroke-opacity="0.55" stroke-width="5" />
+    <polyline points="720,0 740,190 920,310" fill="none" stroke="#6478a8" stroke-opacity="0.16" stroke-width="1.8" />
+  </svg>
+
+  <!-- ==================== LAYER 2: TORN NOCTURNAL GINGHAM SCRAPBOOK SHEET ==================== -->
+  <svg width="100%" height="100%" viewBox="0 0 1000 1000" preserveAspectRatio="none">
+    <path
+      d="M 40,0 L 90,20 L 140,32 L 210,36 L 270,52 L 340,68 L 410,88 L 490,96 L 540,128 L 580,162 L 650,178 L 720,198 L 770,236 L 820,285 L 880,326 L 940,355 L 1000,375"
+      fill="none"
+      stroke="#03040a"
+      stroke-opacity="0.72"
+      stroke-width="12"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M 1000,545 L 970,570 L 955,610 L 945,652 L 900,678 L 840,705 L 800,745"
+      fill="none"
+      stroke="#03040a"
+      stroke-opacity="0.68"
+      stroke-width="11"
+      stroke-linejoin="round"
+    />
+  </svg>
+
+  <!-- Clipped 1:1 nocturnal gingham fabric sheet -->
+  <rect width="100%" height="100%" fill="url(#nightGinghamPlaid)" clip-path="url(#tornPlaidClipNight)" />
+
+  <!-- Moonlit silver-parchment torn paper edge fibers -->
+  <svg width="100%" height="100%" viewBox="0 0 1000 1000" preserveAspectRatio="none">
+    <path
+      d="M 38,0 L 89,20 L 140,32 L 210,36 L 270,52 L 340,68 L 410,88 L 490,96 L 540,128 L 580,162 L 650,178 L 720,198 L 770,236 L 820,285 L 880,326 L 940,355 L 1000,375"
+      fill="none"
+      stroke="#7c87a6"
+      stroke-opacity="0.56"
+      stroke-width="3.4"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M 41,2 L 92,22 L 143,34 L 212,38 L 272,54 L 342,70 L 412,90 L 492,98 L 542,130 L 582,164 L 652,180 L 722,200 L 772,238 L 822,287 L 882,328 L 942,357 L 1000,377"
+      fill="none"
+      stroke="#cbd5f5"
+      stroke-opacity="0.32"
+      stroke-width="1.2"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M 1000,545 L 970,570 L 955,610 L 945,652 L 900,678 L 840,705 L 800,745"
+      fill="none"
+      stroke="#7c87a6"
+      stroke-opacity="0.50"
+      stroke-width="3.2"
+      stroke-linejoin="round"
+    />
+  </svg>
+
+  <!-- ==================== LAYER 3: TOP-RIGHT CRESCENT MOON, STARS, WAX SEAL & NOCTURNAL ROSES ==================== -->
+  <svg x="54%" y="0%" width="46%" height="44%" viewBox="0 0 460 440" preserveAspectRatio="xMaxYMin meet">
+    <!-- Soft lunar aura & delicate silver stars in exposed night corner -->
+    <circle cx="88" cy="48" r="76" fill="url(#moonGlow)" />
+    <g transform="translate(88, 46)">
+      <path
+        d="M 12,-22 A 24,24 0 1,0 24,14 A 19,19 0 1,1 12,-22 Z"
+        fill="#d6e2ff"
+        fill-opacity="0.86"
+      />
+    </g>
+    <!-- Subtle 4-point night stars -->
+    <g fill="#dbeafe" fill-opacity="0.72">
+      <path d="M 38,24 L 40,30 L 46,32 L 40,34 L 38,40 L 36,34 L 30,32 L 36,30 Z" />
+      <path d="M 188,24 L 189.5,28.5 L 194,30 L 189.5,31.5 L 188,36 L 186.5,31.5 L 182,30 L 186.5,28.5 Z" opacity="0.75" />
+      <path d="M 244,126 L 245.5,130.5 L 250,132 L 245.5,133.5 L 244,138 L 242.5,133.5 L 238,132 L 242.5,130.5 Z" opacity="0.65" />
+      <circle cx="134" cy="22" r="1.6" opacity="0.68" />
+      <circle cx="58" cy="96" r="1.4" opacity="0.55" />
+      <circle cx="222" cy="64" r="1.7" opacity="0.65" />
+      <circle cx="258" cy="204" r="1.3" opacity="0.55" />
+      <circle cx="196" cy="164" r="1.5" opacity="0.50" />
+    </g>
+
+    <!-- NOCTURNAL CRIMSON-OBSIDIAN WAX SEAL -->
+    <g transform="translate(155, 86)">
+      <ellipse cx="4" cy="7" rx="52" ry="50" fill="#04040a" fill-opacity="0.72" />
+      <path
+        d="M -2,-50 C 20,-52 44,-38 49,-15 C 55,6 46,34 26,45 C 8,55 -20,52 -36,37 C -52,22 -54,-6 -45,-25 C -36,-44 -20,-48 -2,-50 Z"
+        fill="url(#nightWaxOuter)"
+        stroke="#120206"
+        stroke-width="2"
+      />
+      <path
+        d="M -36,-22 C -26,-40 -4,-46 18,-41 C 34,-37 43,-24 44,-8"
+        fill="none"
+        stroke="#9fb4e0"
+        stroke-opacity="0.28"
+        stroke-width="2.6"
+        stroke-linecap="round"
+      />
+      <circle cx="0" cy="0" r="35" fill="url(#nightWaxInner)" stroke="#1b0308" stroke-width="2.2" />
+      <circle cx="0" cy="0" r="31" fill="none" stroke="#6f1625" stroke-opacity="0.50" stroke-width="1.2" />
+      <g fill="none" stroke="#6d1422" stroke-width="2" stroke-linecap="round">
+        <path d="M 0,18 L 0,-2" stroke="#1e0207" stroke-width="2.5" />
+        <path d="M 0,12 C -10,12 -15,6 -16,1 C -9,2 -4,5 0,12 Z" fill="#2c050d" stroke="#781b2a" stroke-width="1" />
+        <path d="M 0,10 C 10,10 16,4 17,-2 C 10,-1 5,3 0,10 Z" fill="#2c050d" stroke="#781b2a" stroke-width="1" />
+        <circle cx="0" cy="-9" r="12" fill="#32050e" stroke="#7f1d2d" stroke-width="1.4" />
+        <path d="M -7,-11 C -4,-17 5,-17 8,-11 C 9,-5 3,-1 -3,-3 C -7,-5 -6,-11 -1,-12 C 3,-12 4,-8 1,-7" stroke="#962c3d" stroke-width="1.6" />
+      </g>
+    </g>
+
+    <!-- CASCADING NOCTURNAL ROSES & SHADOWED FOLIAGE VINE -->
+    <g transform="translate(260, -8)">
+      <g fill="#101816" stroke="#070c0b" stroke-width="1.2">
+        <ellipse cx="42" cy="52" rx="28" ry="13" transform="rotate(-32 42 52)" />
+        <ellipse cx="145" cy="64" rx="30" ry="14" transform="rotate(24 145 64)" />
+        <ellipse cx="66" cy="118" rx="32" ry="14" transform="rotate(-18 66 118)" />
+        <ellipse cx="152" cy="148" rx="30" ry="13" transform="rotate(34 152 148)" />
+        <ellipse cx="95" cy="192" rx="28" ry="13" transform="rotate(-28 95 192)" />
+        <ellipse cx="144" cy="236" rx="26" ry="12" transform="rotate(22 144 236)" />
+        <ellipse cx="116" cy="285" rx="22" ry="10" transform="rotate(-38 116 285)" />
+        <ellipse cx="136" cy="316" rx="18" ry="8" transform="rotate(28 136 316)" />
+      </g>
+      <g fill="#1c2927" fill-opacity="0.92">
+        <ellipse cx="30" cy="76" rx="22" ry="9" transform="rotate(-48 30 76)" />
+        <ellipse cx="110" cy="40" rx="24" ry="10" transform="rotate(14 110 40)" />
+        <ellipse cx="48" cy="142" rx="23" ry="9" transform="rotate(-24 48 142)" />
+        <ellipse cx="166" cy="116" rx="24" ry="10" transform="rotate(42 166 116)" />
+        <ellipse cx="78" cy="222" rx="22" ry="9" transform="rotate(-36 78 222)" />
+        <ellipse cx="156" cy="202" rx="20" ry="8" transform="rotate(35 156 202)" />
+        <ellipse cx="102" cy="262" rx="18" ry="8" transform="rotate(-46 102 262)" />
+        <ellipse cx="132" cy="340" rx="15" ry="6" transform="rotate(-20 132 340)" />
+        <ellipse cx="116" cy="356" rx="12" ry="5" transform="rotate(-55 116 356)" />
+      </g>
+
+      <!-- Midnight Velvet Crimson Roses -->
+      <g transform="translate(52, 42)">
+        <circle r="22" fill="#28060d" />
+        <circle cx="-4" cy="-3" r="16" fill="#4d101b" />
+        <circle cx="4" cy="2" r="13" fill="#651824" />
+        <path d="M -9,-4 C -5,-12 7,-11 9,-3 C 10,5 2,9 -5,6 C -9,3 -7,-4 -1,-5 C 3,-5 4,-1 0,0" fill="none" stroke="#9e5362" stroke-opacity="0.65" stroke-width="1.9" />
+      </g>
+      <g transform="translate(118, 66)">
+        <circle r="25" fill="#24050b" />
+        <circle cx="-3" cy="-2" r="18" fill="#4b0e19" />
+        <circle cx="3" cy="2" r="14" fill="#621622" />
+        <path d="M -10,-4 C -5,-13 8,-12 10,-3 C 11,6 2,10 -6,6 C -10,3 -8,-5 -1,-6 C 3,-6 5,-1 0,1" fill="none" stroke="#a35a68" stroke-opacity="0.65" stroke-width="2" />
+      </g>
+      <g transform="translate(72, 118)">
+        <circle r="21" fill="#26060c" />
+        <circle cx="-3" cy="-2" r="15" fill="#52121d" />
+        <circle cx="3" cy="2" r="11" fill="#6d1e2a" />
+        <path d="M -7,-3 C -4,-9 6,-9 8,-2 C 8,4 2,7 -4,5 C -7,3 -5,-3 0,-4" fill="none" stroke="#ab6370" stroke-opacity="0.64" stroke-width="1.7" />
+      </g>
+      <g transform="translate(132, 142)">
+        <circle r="22" fill="#24050b" />
+        <circle cx="-2" cy="-2" r="16" fill="#4b0f19" />
+        <circle cx="3" cy="2" r="12" fill="#661925" />
+        <path d="M -8,-3 C -4,-10 7,-10 9,-2 C 9,5 2,8 -5,5 C -8,3 -6,-4 0,-4" fill="none" stroke="#a25866" stroke-opacity="0.62" stroke-width="1.8" />
+      </g>
+      <g transform="translate(108, 198)">
+        <circle r="20" fill="#26060c" />
+        <circle cx="-2" cy="-2" r="14" fill="#52121d" />
+        <circle cx="2" cy="1" r="10" fill="#6d1e2a" />
+        <path d="M -6,-2 C -3,-8 5,-8 7,-2 C 7,4 1,6 -4,4" fill="none" stroke="#ab6370" stroke-opacity="0.64" stroke-width="1.6" />
+      </g>
+      <g transform="translate(134, 248)">
+        <circle r="14" fill="#2b070e" />
+        <circle cx="-1" cy="-1" r="9.5" fill="#591521" />
+        <path d="M -5,-2 C -2,-6 4,-6 5,-1 C 5,3 1,5 -3,3" fill="none" stroke="#a55c6a" stroke-opacity="0.62" stroke-width="1.4" />
+      </g>
+      <g transform="translate(116, 294)">
+        <circle r="10" fill="#2e080f" />
+        <circle r="6" fill="#5f1824" />
+      </g>
+    </g>
+  </svg>
+
+  <!-- ==================== LAYER 4: BOTTOM-RIGHT GOTHIC CHRISTMAS TREE AT NIGHT ==================== -->
+  <svg x="48%" y="34%" width="52%" height="66%" viewBox="0 0 520 660" preserveAspectRatio="xMaxYMax meet">
+    <g transform="translate(14, 12)">
+      <!-- Richer warm ambient fairy-light glow cutting through the night -->
+      <ellipse cx="286" cy="455" rx="205" ry="175" fill="url(#nightCandleAura)" opacity="0.62" />
+
+      <!-- Wicker basket base -->
+      <path d="M 218,608 L 354,608 L 372,660 L 200,660 Z" fill="url(#nightWickerBasket)" stroke="#090604" stroke-width="2" />
+      <g stroke="#0e0906" stroke-opacity="0.65" stroke-width="1.6">
+        <line x1="214" y1="620" x2="358" y2="620" />
+        <line x1="210" y1="632" x2="362" y2="632" />
+        <line x1="206" y1="644" x2="366" y2="644" />
+        <line x1="234" y1="608" x2="226" y2="660" />
+        <line x1="260" y1="608" x2="255" y2="660" />
+        <line x1="286" y1="608" x2="286" y2="660" />
+        <line x1="312" y1="608" x2="317" y2="660" />
+        <line x1="338" y1="608" x2="346" y2="660" />
+      </g>
+
+      <!-- Midnight Spruce Silhouette -->
+      <path
+        d="M 286,34
+           C 291,56 297,74 307,92 L 297,91 C 309,112 322,128 334,146 L 319,144
+           C 334,168 349,188 364,208 L 344,205 C 362,232 380,256 396,280 L 372,276
+           C 392,306 412,334 428,362 L 400,356 C 422,390 444,422 462,452 L 428,444
+           C 452,480 474,514 494,544 L 456,536 C 474,562 490,582 504,598
+           C 476,608 446,606 420,614 C 392,622 364,616 336,622 C 314,627 298,628 286,628
+           C 274,628 258,627 236,622 C 208,616 180,622 152,614 C 126,606 96,608 68,598
+           C 82,582 98,562 116,536 L 78,544 C 98,514 120,480 144,444 L 110,452
+           C 128,422 150,390 172,356 L 144,362 C 160,334 180,306 200,276 L 176,280
+           C 192,256 210,232 228,205 L 208,208 C 223,188 238,168 253,144 L 238,146
+           C 250,128 263,112 275,91 L 265,92 C 275,74 281,56 286,34 Z"
+        fill="#050908"
+      />
+
+      <!-- Nocturnal Pine Boughs -->
+      <g fill="#0c1813" stroke="#040a07" stroke-width="1">
+        <path d="M286,48 L302,82 L294,80 L314,116 L299,112 L308,132 L286,124 L264,132 L273,112 L258,116 L278,80 L270,82 Z" />
+        <path d="M286,98 L314,138 L304,136 L336,178 L318,174 L330,196 L302,188 L286,202 L270,188 L242,196 L254,174 L236,178 L268,136 L258,138 Z" />
+        <path d="M286,158 L330,204 L316,202 L364,252 L342,248 L358,274 L320,264 L286,278 L252,264 L214,274 L230,248 L208,252 L256,202 L242,204 Z" />
+        <path d="M286,226 L346,278 L330,276 L392,334 L366,328 L386,356 L338,344 L286,362 L234,344 L186,356 L206,328 L180,334 L242,276 L226,278 Z" />
+        <path d="M286,304 L364,364 L344,360 L424,424 L394,418 L416,448 L358,434 L286,454 L214,434 L156,448 L178,418 L148,424 L228,360 L208,364 Z" />
+        <path d="M286,388 L386,454 L362,450 L458,518 L424,510 L448,542 L378,526 L286,548 L194,526 L124,542 L148,510 L114,518 L210,450 L186,454 Z" />
+        <path d="M286,472 L404,536 L382,534 L486,592 L446,592 L462,608 L394,606 L340,618 L286,620 L232,618 L178,606 L110,608 L126,592 L86,592 L190,534 L168,536 Z" />
+      </g>
+
+      <!-- Moonlit Deep Pine Clusters -->
+      <g fill="#162a21" fill-opacity="0.88">
+        <path d="M286,84 L304,124 L292,120 L286,134 L280,120 L268,124 Z" />
+        <path d="M262,152 L286,188 L266,184 L244,194 L254,172 Z" />
+        <path d="M310,152 L318,172 L328,194 L306,184 L286,188 Z" />
+        <path d="M242,226 L278,266 L248,260 L214,272 L232,246 Z" />
+        <path d="M330,226 L340,246 L358,272 L324,260 L294,266 Z" />
+        <path d="M218,308 L268,350 L232,342 L188,354 L208,326 Z" />
+        <path d="M354,308 L364,326 L384,354 L340,342 L304,350 Z" />
+        <path d="M192,394 L254,440 L212,432 L158,446 L182,416 Z" />
+        <path d="M380,394 L390,416 L414,446 L360,432 L318,440 Z" />
+        <path d="M164,482 L242,534 L194,524 L126,540 L152,508 Z" />
+        <path d="M408,482 L420,508 L446,540 L378,524 L330,534 Z" />
+        <path d="M142,556 L228,604 L176,598 L98,602 L128,576 Z" />
+        <path d="M430,556 L444,576 L474,602 L396,598 L344,604 Z" />
+        <path d="M286,526 L344,598 L314,596 L286,614 L258,596 L228,598 Z" />
+      </g>
+
+      <!-- Nocturnal Crimson Velvet Baubles -->
+      <g stroke="#140205" stroke-width="1">
+        <circle cx="268" cy="184" r="11" fill="url(#nightBaubleVelvet)" />
+        <circle cx="316" cy="242" r="13" fill="url(#nightBaubleVelvet)" />
+        <circle cx="236" cy="298" r="15" fill="url(#nightBaubleVelvet)" />
+        <circle cx="332" cy="348" r="20" fill="url(#nightBaubleVelvet)" />
+        <circle cx="204" cy="408" r="22" fill="url(#nightBaubleVelvet)" />
+        <circle cx="294" cy="442" r="17" fill="url(#nightBaubleVelvet)" />
+        <circle cx="394" cy="468" r="21" fill="url(#nightBaubleVelvet)" />
+        <circle cx="218" cy="516" r="23" fill="url(#nightBaubleVelvet)" />
+        <circle cx="364" cy="554" r="25" fill="url(#nightBaubleVelvet)" />
+        <circle cx="148" cy="564" r="17" fill="url(#nightBaubleVelvet)" />
+        <circle cx="288" cy="568" r="16" fill="url(#nightBaubleVelvet)" />
+      </g>
+
+      <!-- Glowing Warm Fairy Lights (Luminous Against the Night) -->
+      <g>
+        <circle cx="286" cy="110" r="17" fill="url(#nightFairyGlow)" />
+        <circle cx="268" cy="146" r="15" fill="url(#nightFairyGlow)" />
+        <circle cx="308" cy="164" r="16" fill="url(#nightFairyGlow)" />
+        <circle cx="282" cy="204" r="18" fill="url(#nightFairyGlow)" />
+        <circle cx="248" cy="228" r="16" fill="url(#nightFairyGlow)" />
+        <circle cx="326" cy="224" r="17" fill="url(#nightFairyGlow)" />
+        <circle cx="292" cy="264" r="19" fill="url(#nightFairyGlow)" />
+        <circle cx="226" cy="282" r="15" fill="url(#nightFairyGlow)" />
+        <circle cx="352" cy="296" r="18" fill="url(#nightFairyGlow)" />
+        <circle cx="264" cy="322" r="19" fill="url(#nightFairyGlow)" />
+        <circle cx="310" cy="316" r="17" fill="url(#nightFairyGlow)" />
+        <circle cx="198" cy="348" r="16" fill="url(#nightFairyGlow)" />
+        <circle cx="282" cy="374" r="21" fill="url(#nightFairyGlow)" />
+        <circle cx="366" cy="376" r="18" fill="url(#nightFairyGlow)" />
+        <circle cx="242" cy="404" r="17" fill="url(#nightFairyGlow)" />
+        <circle cx="332" cy="414" r="19" fill="url(#nightFairyGlow)" />
+        <circle cx="176" cy="436" r="17" fill="url(#nightFairyGlow)" />
+        <circle cx="272" cy="462" r="22" fill="url(#nightFairyGlow)" />
+        <circle cx="354" cy="462" r="18" fill="url(#nightFairyGlow)" />
+        <circle cx="422" cy="488" r="17" fill="url(#nightFairyGlow)" />
+        <circle cx="204" cy="494" r="18" fill="url(#nightFairyGlow)" />
+        <circle cx="316" cy="508" r="20" fill="url(#nightFairyGlow)" />
+        <circle cx="144" cy="526" r="17" fill="url(#nightFairyGlow)" />
+        <circle cx="256" cy="540" r="19" fill="url(#nightFairyGlow)" />
+        <circle cx="394" cy="526" r="18" fill="url(#nightFairyGlow)" />
+        <circle cx="452" cy="566" r="17" fill="url(#nightFairyGlow)" />
+        <circle cx="182" cy="574" r="18" fill="url(#nightFairyGlow)" />
+        <circle cx="326" cy="576" r="19" fill="url(#nightFairyGlow)" />
+        <circle cx="114" cy="586" r="16" fill="url(#nightFairyGlow)" />
+
+        <g fill="#fffef0">
+          <circle cx="286" cy="110" r="2.4" />
+          <circle cx="268" cy="146" r="2.1" />
+          <circle cx="308" cy="164" r="2.3" />
+          <circle cx="282" cy="204" r="2.5" />
+          <circle cx="248" cy="228" r="2.2" />
+          <circle cx="326" cy="224" r="2.3" />
+          <circle cx="292" cy="264" r="2.6" />
+          <circle cx="226" cy="282" r="2.1" />
+          <circle cx="352" cy="296" r="2.4" />
+          <circle cx="264" cy="322" r="2.6" />
+          <circle cx="310" cy="316" r="2.3" />
+          <circle cx="198" cy="348" r="2.2" />
+          <circle cx="282" cy="374" r="2.8" />
+          <circle cx="366" cy="376" r="2.4" />
+          <circle cx="242" cy="404" r="2.3" />
+          <circle cx="332" cy="414" r="2.6" />
+          <circle cx="176" cy="436" r="2.3" />
+          <circle cx="272" cy="462" r="2.8" />
+          <circle cx="354" cy="462" r="2.4" />
+          <circle cx="422" cy="488" r="2.3" />
+          <circle cx="204" cy="494" r="2.4" />
+          <circle cx="316" cy="508" r="2.7" />
+          <circle cx="144" cy="526" r="2.3" />
+          <circle cx="256" cy="540" r="2.6" />
+          <circle cx="394" cy="526" r="2.4" />
+          <circle cx="452" cy="566" r="2.3" />
+          <circle cx="182" cy="574" r="2.4" />
+          <circle cx="326" cy="576" r="2.5" />
+          <circle cx="114" cy="586" r="2.2" />
+        </g>
+      </g>
+
+      <!-- Dark Velvet Topper Bow -->
+      <g transform="translate(286, 62)">
+        <path d="M -8,6 L -48,58 L -34,62 L -2,18 Z" fill="url(#nightVelvetBow)" stroke="#050103" stroke-width="1.2" />
+        <path d="M 8,6 L 44,58 L 30,62 L 2,18 Z" fill="url(#nightVelvetBow)" stroke="#050103" stroke-width="1.2" />
+        <path d="M -6,0 C -26,-26 -54,-18 -48,4 C -44,20 -20,16 -6,6 Z" fill="url(#nightVelvetBow)" stroke="#381624" stroke-width="1.2" />
+        <path d="M 6,0 C 26,-26 54,-18 48,4 C 44,20 20,16 6,6 Z" fill="url(#nightVelvetBow)" stroke="#381624" stroke-width="1.2" />
+        <rect x="-10" y="-8" width="20" height="18" rx="5" fill="#18050b" stroke="#3b1523" stroke-width="1.2" />
+      </g>
+    </g>
+  </svg>
+
+  <!-- ==================== LAYER 5: BOTTOM-LEFT LUMINOUS NIGHT CANDLES & SHADOWED POINSETTIAS ==================== -->
+  <svg x="0%" y="74%" width="42%" height="26%" viewBox="0 0 420 260" preserveAspectRatio="xMinYMax meet">
+    <g transform="translate(8, 12)">
+      <!-- Stronger warm candlelight halos piercing the dark -->
+      <circle cx="72" cy="112" r="68" fill="url(#nightCandleAura)" />
+      <circle cx="144" cy="74" r="82" fill="url(#nightCandleAura)" />
+      <circle cx="142" cy="136" r="64" fill="url(#nightCandleAura)" />
+      <circle cx="204" cy="126" r="68" fill="url(#nightCandleAura)" />
+
+      <!-- Candle 2 (Tallest Back-Center) -->
+      <g transform="translate(116, 86)">
+        <rect x="0" y="6" width="56" height="132" rx="4" fill="url(#nightCandleBody)" stroke="#1a0205" stroke-width="1.4" />
+        <ellipse cx="28" cy="6" rx="28" ry="6" fill="#a8282f" stroke="#45050a" stroke-width="1" />
+        <line x1="28" y1="4" x2="28" y2="-4" stroke="#180e08" stroke-width="1.8" />
+        <path d="M 28,-25 C 36,-12 35,-2 28,0 C 21,-2 20,-12 28,-25 Z" fill="url(#nightFlameGrad)" />
+        <ellipse cx="28" cy="-7" rx="3" ry="6.5" fill="#ffffff" />
+      </g>
+
+      <!-- Candle 1 (Left) -->
+      <g transform="translate(46, 124)">
+        <rect x="0" y="6" width="52" height="106" rx="4" fill="url(#nightCandleBody)" stroke="#1a0205" stroke-width="1.4" />
+        <ellipse cx="26" cy="6" rx="26" ry="5.5" fill="#a8282f" stroke="#45050a" stroke-width="1" />
+        <line x1="26" y1="4" x2="26" y2="-4" stroke="#180e08" stroke-width="1.8" />
+        <path d="M 26,-23 C 33,-11 32,-2 26,0 C 20,-2 19,-11 26,-23 Z" fill="url(#nightFlameGrad)" />
+        <ellipse cx="26" cy="-6" rx="2.6" ry="5.8" fill="#ffffff" />
+      </g>
+
+      <!-- Candle 4 (Right) -->
+      <g transform="translate(178, 136)">
+        <rect x="0" y="6" width="52" height="98" rx="4" fill="url(#nightCandleBody)" stroke="#1a0205" stroke-width="1.4" />
+        <ellipse cx="26" cy="6" rx="26" ry="5.5" fill="#a8282f" stroke="#45050a" stroke-width="1" />
+        <line x1="26" y1="4" x2="26" y2="-4" stroke="#180e08" stroke-width="1.8" />
+        <path d="M 26,-23 C 33,-11 32,-2 26,0 C 20,-2 19,-11 26,-23 Z" fill="url(#nightFlameGrad)" />
+        <ellipse cx="26" cy="-6" rx="2.6" ry="5.8" fill="#ffffff" />
+      </g>
+
+      <!-- Candle 3 (Front-Center) -->
+      <g transform="translate(116, 152)">
+        <rect x="0" y="6" width="52" height="86" rx="4" fill="url(#nightCandleBody)" stroke="#1a0205" stroke-width="1.4" />
+        <ellipse cx="26" cy="6" rx="26" ry="5.5" fill="#b32d34" stroke="#45050a" stroke-width="1" />
+        <line x1="26" y1="4" x2="26" y2="-4" stroke="#180e08" stroke-width="1.8" />
+        <path d="M 26,-24 C 33,-11 32,-2 26,0 C 20,-2 19,-11 26,-24 Z" fill="url(#nightFlameGrad)" />
+        <ellipse cx="26" cy="-6" rx="2.6" ry="5.8" fill="#ffffff" />
+      </g>
+
+      <!-- Shadowed Evergreen Bed -->
+      <g fill="#0c1710" stroke="#060c08" stroke-width="1.2">
+        <ellipse cx="38" cy="224" rx="44" ry="18" transform="rotate(-14 38 224)" />
+        <ellipse cx="112" cy="232" rx="52" ry="20" transform="rotate(8 112 232)" />
+        <ellipse cx="196" cy="230" rx="54" ry="20" transform="rotate(-10 196 230)" />
+        <ellipse cx="264" cy="238" rx="46" ry="18" transform="rotate(14 264 238)" />
+      </g>
+
+      <!-- Deep Nocturnal Poinsettias -->
+      <g transform="translate(96, 228)">
+        <ellipse cx="-24" cy="-8" rx="22" ry="9" transform="rotate(-24 -24 -8)" fill="#6e0c14" stroke="#2c0307" />
+        <ellipse cx="22" cy="-10" rx="22" ry="9" transform="rotate(20 22 -10)" fill="#7d1119" stroke="#2c0307" />
+        <ellipse cx="0" cy="-20" rx="10" ry="20" fill="#88161e" stroke="#2c0307" />
+        <ellipse cx="-16" cy="10" rx="20" ry="9" transform="rotate(18 -16 10)" fill="#58080e" stroke="#240205" />
+        <ellipse cx="18" cy="10" rx="20" ry="9" transform="rotate(-22 18 10)" fill="#640a12" stroke="#240205" />
+        <circle cx="0" cy="-2" r="5" fill="#d4a43c" />
+      </g>
+
+      <g transform="translate(198, 224)">
+        <ellipse cx="-22" cy="-6" rx="20" ry="8.5" transform="rotate(-18 -22 -6)" fill="#750d15" stroke="#2c0307" />
+        <ellipse cx="20" cy="-8" rx="20" ry="8.5" transform="rotate(24 20 -8)" fill="#86141c" stroke="#2c0307" />
+        <ellipse cx="0" cy="-18" rx="9" ry="18" fill="#911a22" stroke="#2c0307" />
+        <ellipse cx="-14" cy="10" rx="18" ry="8" transform="rotate(16 -14 10)" fill="#56070d" stroke="#240205" />
+        <ellipse cx="16" cy="10" rx="18" ry="8" transform="rotate(-20 16 10)" fill="#640a11" stroke="#240205" />
+        <circle cx="0" cy="-2" r="4.5" fill="#d4a43c" />
+      </g>
+    </g>
+  </svg>
+
+  <!-- ==================== LAYER 6: DEEP NOCTURNAL VIGNETTE ==================== -->
+  <rect width="100%" height="100%" fill="url(#nightVignette)" pointer-events="none" />
+</svg>

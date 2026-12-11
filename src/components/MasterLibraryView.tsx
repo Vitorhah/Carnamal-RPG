@@ -16,6 +16,7 @@ import {
   FolderOpen,
   FolderPlus,
   Library,
+  Package,
   Plus,
   Search,
   Send,
@@ -68,7 +69,14 @@ import {
 import { MasterNotesSection } from "./MasterNotesSection";
 import { MasterCreaturesSection } from "./MasterCreaturesSection";
 import { MasterLibraryAffiliationsTab } from "./MasterLibraryAffiliationsTab";
+import { MasterLibraryItemsTab } from "./MasterLibraryItemsTab";
 import { CreatureRichInlineText, CreatureRichText } from "./CreatureRichText";
+import type {
+  SurvivalChestItemEntry,
+  SurvivalItemCatalogEntry,
+} from "../types/survivalInventory";
+import type { CatalogItemDraft } from "../utils/survivalItemsCatalog";
+import type { ChestActionResult } from "../services/useSurvivalChestSync";
 
 export interface MasterLibraryViewProps {
   masterId?: string | null;
@@ -113,6 +121,23 @@ export interface MasterLibraryViewProps {
     sheets: Record<string, any>[]
   ) => Promise<{ ok: true; count: number } | { ok: false; error: string }>;
   onOpenInitiativesTab?: () => void;
+  survivalCatalogItems?: readonly SurvivalItemCatalogEntry[];
+  isSavingSurvivalCatalog?: boolean;
+  isSendingSurvivalChest?: boolean;
+  onSaveSurvivalCatalogItem?: (
+    draft: CatalogItemDraft
+  ) => Promise<ChestActionResult>;
+  onDeleteSurvivalCatalogItem?: (
+    catalogId: string
+  ) => Promise<ChestActionResult>;
+  onResetSurvivalCatalog?: () => Promise<ChestActionResult>;
+  onSendSurvivalChest?: (params: {
+    title: string;
+    description?: string;
+    items: SurvivalChestItemEntry[];
+    targetPlayerIds: string[];
+    localTestPreview?: boolean;
+  }) => Promise<ChestActionResult>;
 }
 
 const ALL_TYPES: readonly MasterLibraryItemType[] = [
@@ -160,9 +185,16 @@ export const MasterLibraryView: React.FC<MasterLibraryViewProps> = ({
   onSendDataToPlayers,
   onInvokeCreatureSheets,
   onOpenInitiativesTab,
+  survivalCatalogItems = [],
+  isSavingSurvivalCatalog = false,
+  isSendingSurvivalChest = false,
+  onSaveSurvivalCatalogItem,
+  onDeleteSurvivalCatalogItem,
+  onResetSurvivalCatalog,
+  onSendSurvivalChest,
 }) => {
   const [activeSection, setActiveSection] = useState<
-    "arquivos" | "criaturas" | "anotacoes" | "afiliacoes"
+    "arquivos" | "criaturas" | "anotacoes" | "afiliacoes" | "itens"
   >("arquivos");
   const [creaturesCount, setCreaturesCount] = useState<number | null>(null);
   const [notesCount, setNotesCount] = useState<number | null>(null);
@@ -525,11 +557,11 @@ export const MasterLibraryView: React.FC<MasterLibraryViewProps> = ({
         )}
       </div>
 
-      {/* SEÇÕES DA BIBLIOTECA: ARQUIVOS / CRIATURAS / ANOTAÇÕES / AFILIAÇÕES */}
+      {/* SEÇÕES DA BIBLIOTECA: ARQUIVOS / CRIATURAS / ANOTAÇÕES / AFILIAÇÕES / ITENS */}
       <div
         role="tablist"
         aria-label="Seções da Biblioteca do Mestre"
-        className="grid grid-cols-2 sm:grid-cols-4 bg-[#0c0c10] border border-[#202028] p-1 gap-1"
+        className="grid grid-cols-2 sm:grid-cols-5 bg-[#0c0c10] border border-[#202028] p-1 gap-1"
       >
         <button
           type="button"
@@ -622,9 +654,54 @@ export const MasterLibraryView: React.FC<MasterLibraryViewProps> = ({
             ({RITUAL_AFFILIATION_LIST.length + customAffiliations.length})
           </span>
         </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSection === "itens"}
+          data-testid="library-tab-itens"
+          onClick={() => setActiveSection("itens")}
+          className={`col-span-2 sm:col-span-1 relative min-h-[44px] sm:min-h-[42px] px-2 sm:px-3 py-2 text-[11px] sm:text-xs font-bold uppercase tracking-wider sm:tracking-widest flex items-center justify-center gap-1.5 sm:gap-2 border transition-colors cursor-pointer touch-manipulation ${
+            activeSection === "itens"
+              ? "bg-[#151520] border-[var(--op-red)]/80 text-white"
+              : "bg-transparent border-transparent text-[#8e90a0] hover:text-white hover:bg-[#111119]"
+          }`}
+        >
+          {activeSection === "itens" && (
+            <span className="absolute top-0 left-0 right-0 h-[2px] bg-[var(--op-red)]" />
+          )}
+          <Package size={14} className="text-[#fbbf24] shrink-0" />
+          <span className="truncate">Itens</span>
+          <span className="text-[10px] text-[#8e90a0] tabular-nums hidden xs:inline">
+            ({survivalCatalogItems.length})
+          </span>
+        </button>
       </div>
 
-      {activeSection === "afiliacoes" ? (
+      {activeSection === "itens" ? (
+        <MasterLibraryItemsTab
+          catalogItems={survivalCatalogItems}
+          players={players}
+          isSavingCatalog={isSavingSurvivalCatalog}
+          isSendingChest={isSendingSurvivalChest}
+          onSaveCatalogItem={
+            onSaveSurvivalCatalogItem ||
+            (async () => ({ ok: false, error: "Edição indisponível." }))
+          }
+          onDeleteCatalogItem={
+            onDeleteSurvivalCatalogItem ||
+            (async () => ({ ok: false, error: "Exclusão indisponível." }))
+          }
+          onResetCatalogDefaults={
+            onResetSurvivalCatalog ||
+            (async () => ({ ok: false, error: "Reset indisponível." }))
+          }
+          onSendChestToPlayers={
+            onSendSurvivalChest ||
+            (async () => ({ ok: false, error: "Envio indisponível." }))
+          }
+        />
+      ) : activeSection === "afiliacoes" ? (
         <MasterLibraryAffiliationsTab
           customAffiliations={customAffiliations}
           syncError={syncError}

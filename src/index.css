@@ -482,6 +482,21 @@ body.theme-rl {
         0 0 12px rgba(211, 0, 0, 0.65);
 }
 
+.sheet-meta-text-outline {
+    -webkit-text-stroke: 2.2px #050507;
+    paint-order: stroke fill;
+    text-shadow:
+        -1px -1px 0 #050507,
+        1px -1px 0 #050507,
+        -1px 1px 0 #050507,
+        1px 1px 0 #050507,
+        0 -1px 0 #050507,
+        0 1px 0 #050507,
+        -1px 0 0 #050507,
+        1px 0 0 #050507,
+        0 2px 4px rgba(0, 0, 0, 0.75);
+}
+
 .hp-text { color: var(--blood-red); text-shadow: 0 0 8px var(--blood-glow); margin-left: 40px; font-variant-numeric: tabular-nums; }
 .hp-text.hp-text-dead,
 .theme-rl .hud-container .status-numbers .hp-text.hp-text-dead {

@@ -183,8 +183,56 @@ import { useMasterLibrarySync } from "./services/useMasterLibrarySync";
 import { useSceneDirectorSync } from "./services/useSceneDirectorSync";
 import { useTabletopThemeSync } from "./services/useTabletopThemeSync";
 import { useSessionUtilitiesSync } from "./services/useSessionUtilitiesSync";
+import { useDayCycleSync } from "./services/useDayCycleSync";
+import { useBaseAccessSync } from "./services/useBaseAccessSync";
+import { useBaseStateSync } from "./services/useBaseStateSync";
+import { getDayCycleTotalMinutes } from "./utils/dayCycle";
+import { ensureBaseTag, hasBaseTag, removeBaseTag } from "./utils/baseAccess";
+import {
+  BASE_REGULATED_TEMPERATURE_C,
+  applyDayCycleToBaseState,
+  consumeInventoryBaseResources,
+  countInventoryBaseResources,
+  getWaterBottleCatalogTemplate,
+  isPlayerTemperatureRegulatedByBase,
+} from "./utils/baseSystem";
 import { resolveEffectiveBranding } from "./utils/tabletopCustomization";
 import { PlayerSceneOverlayBar } from "./components/PlayerSceneOverlayBar";
+import { DayCycleCornerBadge } from "./components/DayCycleCornerBadge";
+import { TemperatureIndicator } from "./components/TemperatureIndicator";
+import { SurvivalBarsDropdown } from "./components/SurvivalBarsDropdown";
+import { BaseAccessRequestModal } from "./components/BaseAccessRequestModal";
+import { BaseAccessRequestToast } from "./components/BaseAccessRequestToast";
+import { BaseView } from "./components/BaseView";
+import {
+  SurvivalDailyCheckModal,
+  type DailySurvivalRollDisplayResult,
+} from "./components/SurvivalDailyCheckModal";
+import {
+  SURVIVAL_RULES_REFERENCE,
+  adjustSurvivalBarValue,
+  applyDayCycleElapsedToSurvivalBars,
+  createDefaultSurvivalBarsState,
+  formatSurvivalDecaySummary,
+  getSurvivalTestFormula,
+  normalizeSurvivalBarsState,
+  reconcileSurvivalRecovery,
+  resolveDailySurvivalCheckRoll,
+} from "./utils/survivalBars";
+import type { SurvivalBarKind, SurvivalBarsState } from "./types/survivalBars";
+import { SurvivalInventorySection } from "./components/SurvivalInventorySection";
+import { SurvivalChestHudModal } from "./components/SurvivalChestHudModal";
+import { useSurvivalChestSync } from "./services/useSurvivalChestSync";
+import {
+  addItemToSurvivalInventory,
+  createDefaultSurvivalInventoryState,
+  normalizeSurvivalInventoryState,
+  updateItemQuantityInSurvivalInventory,
+} from "./utils/survivalInventory";
+import type {
+  SurvivalInventoryItem,
+  SurvivalInventoryState,
+} from "./types/survivalInventory";
 import type { MasterTabId } from "./components/MasterHeaderBar";
 import type { NarrativeScene, SceneBackgroundPayload } from "./types/sceneDirector";
 import type { SoundBoardEffect } from "./utils/soundBoard";
@@ -204,6 +252,7 @@ import {
   type SceneFadeCuePayload,
 } from "./utils/sceneBuilder";
 import { PlayerDataPushFadeOverlay } from "./components/PlayerDataPushFadeOverlay";
+import { ConfettiCelebrationOverlay } from "./components/utilities/ConfettiCelebrationOverlay";
 import {
   applyMasterDataToSheetState,
   summarizeMasterPush,
@@ -239,6 +288,9 @@ const MasterGameModeModal = React.lazy(() =>
 );
 const MasterUtilitiesView = React.lazy(() =>
   import("./components/MasterUtilitiesView").then((m) => ({ default: m.MasterUtilitiesView }))
+);
+const MasterDaysView = React.lazy(() =>
+  import("./components/MasterDaysView").then((m) => ({ default: m.MasterDaysView }))
 );
 const MasterLibraryView = React.lazy(() =>
   import("./components/MasterLibraryView").then((m) => ({ default: m.MasterLibraryView }))
@@ -407,7 +459,11 @@ const defaultState = {
   ultimoSuspiro: createDefaultUltimoSuspiroState(),
   pdis: DEFAULT_PDIS,
   rituals: [] as RitualItem[],
+  survival: createDefaultSurvivalBarsState(),
+  survivalInventory: createDefaultSurvivalInventoryState(),
   profile: DEFAULT_CHARACTER_PROFILE as CharacterProfileId,
+  tags: [] as string[],
+  isInBase: false,
 };
 
 export default function App() {
@@ -449,6 +505,15 @@ export default function App() {
           ultimoSuspiro: normalizedUs,
           pdis: hydratedPdis,
           rituals: normalizeRituals(parsed?.rituals),
+          survival: normalizeSurvivalBarsState(parsed?.survival),
+          survivalInventory: normalizeSurvivalInventoryState(
+            parsed?.survivalInventory,
+            parsed?.inventory,
+          ),
+          tags: Array.isArray(parsed?.tags)
+            ? parsed.tags.filter((t: unknown): t is string => typeof t === "string")
+            : [],
+          isInBase: Boolean(parsed?.isInBase) || hasBaseTag(parsed?.tags),
         };
       }
       return defaultState;
@@ -499,6 +564,11 @@ export default function App() {
                 [],
               ),
               rituals: normalizeRituals(f?.rituals),
+              survival: normalizeSurvivalBarsState(f?.survival),
+              survivalInventory: normalizeSurvivalInventoryState(
+                f?.survivalInventory,
+                f?.inventory,
+              ),
             };
           });
         }
@@ -594,6 +664,11 @@ export default function App() {
     ultimoSuspiro: stableUltimoSuspiro,
     pdis: normalizePdis(rawState.pdis, []),
     rituals: normalizeRituals(rawState.rituals),
+    survival: normalizeSurvivalBarsState(rawState.survival),
+    survivalInventory: normalizeSurvivalInventoryState(
+      rawState.survivalInventory,
+      rawState.inventory,
+    ),
   };
 
   const setState = (updater: any) => {
@@ -662,6 +737,11 @@ export default function App() {
               ),
               pdis: normalizePdis(f.pdis, []),
               rituals: normalizeRituals(f.rituals),
+              survival: normalizeSurvivalBarsState(f.survival),
+              survivalInventory: normalizeSurvivalInventoryState(
+                f.survivalInventory,
+                f.inventory,
+              ),
             };
             const rawNext =
               typeof updater === "function" ? updater(fullF) : updater;
@@ -892,6 +972,7 @@ export default function App() {
   }, [cutsceneState]);
 
   const [showPasswordModal, setShowPasswordModal] = useState(false);
+  const [showBaseRequestModal, setShowBaseRequestModal] = useState(false);
   const [showUpdateLog, setShowUpdateLog] = useState(false);
   const [playerToKick, setPlayerToKick] = useState<any>(null);
   const [showClearChatModal, setShowClearChatModal] = useState(false);
@@ -1142,6 +1223,545 @@ export default function App() {
     isMestreAuth,
     isOnline,
   });
+
+  const dayCycleSync = useDayCycleSync({
+    roomId: currentRoomId,
+    userUid,
+    isMestreAuth,
+    isOnline,
+  });
+
+  const baseAccessSync = useBaseAccessSync({
+    roomId: currentRoomId,
+    userUid,
+    isMestreAuth,
+    isOnline,
+  });
+
+  const currentClockTotalMinutes = getDayCycleTotalMinutes(dayCycleSync.state);
+
+  const baseStateSync = useBaseStateSync({
+    roomId: currentRoomId,
+    userUid,
+    isMestreAuth,
+    isOnline,
+    currentClockTotalMinutes,
+  });
+
+  const effectiveBaseState = useMemo(
+    () =>
+      applyDayCycleToBaseState(baseStateSync.state, currentClockTotalMinutes)
+        .next,
+    [baseStateSync.state, currentClockTotalMinutes],
+  );
+
+  // Persiste consumo de Madeira da Lareira (1/hora) e produção do Filtro de Barro (a cada 3h) no Supabase
+  useEffect(() => {
+    if (!dayCycleSync.isHydrated || !isMestreAuth) return;
+    void baseStateSync.syncBaseWithClock(currentClockTotalMinutes);
+  }, [
+    dayCycleSync.isHydrated,
+    isMestreAuth,
+    currentClockTotalMinutes,
+    baseStateSync.syncBaseWithClock,
+  ]);
+
+  // Regulação térmica via Lareira: testa explicitamente a tag "está na base" + Lareira acesa com Madeira > 0
+  const isPlayerTempRegulated = useMemo(
+    () =>
+      isPlayerTemperatureRegulatedByBase(
+        effectiveBaseState,
+        hasBaseTag(mainState?.tags),
+      ),
+    [effectiveBaseState, mainState?.tags],
+  );
+
+  // Quando o Mestre libera a Base para este jogador, aplica automaticamente a tag "está na base"
+  // na ficha do jogador e abre a aba Base caso o pop-up de pedido esteja aberto.
+  // Se o Mestre resetar a Base (resetEpoch > 0), remove a tag "está na base" e retorna da aba Base.
+  useEffect(() => {
+    if (baseAccessSync.isCurrentPlayerInBase) {
+      setMainState((prev: any) => {
+        if (prev?.isInBase && hasBaseTag(prev?.tags)) return prev;
+        return {
+          ...prev,
+          isInBase: true,
+          tags: ensureBaseTag(prev?.tags),
+        };
+      });
+
+      if (showBaseRequestModal) {
+        setShowBaseRequestModal(false);
+        setCurrentPage("base");
+      }
+      return;
+    }
+
+    const explicitlyLeft =
+      Boolean(baseAccessSync.currentPlayerMember) &&
+      !baseAccessSync.currentPlayerMember?.inBase;
+
+    if ((baseAccessSync.state.resetEpoch ?? 0) > 0 || explicitlyLeft) {
+      setMainState((prev: any) => {
+        if (!prev?.isInBase && !hasBaseTag(prev?.tags)) return prev;
+        return {
+          ...prev,
+          isInBase: false,
+          tags: removeBaseTag(prev?.tags),
+        };
+      });
+
+      if (!isMestreAuth && currentPage === "base") {
+        setCurrentPage("ficha");
+      }
+    }
+  }, [
+    baseAccessSync.isCurrentPlayerInBase,
+    baseAccessSync.currentPlayerMember,
+    baseAccessSync.state.resetEpoch,
+    showBaseRequestModal,
+    isMestreAuth,
+    currentPage,
+  ]);
+
+  const inventoryBaseResources = useMemo(
+    () => countInventoryBaseResources(state?.survivalInventory),
+    [state?.survivalInventory],
+  );
+
+  const handleDepositToBase = useCallback(
+    async ({ wood, scrap }: { wood: number; scrap: number }) => {
+      const currentInventory = normalizeSurvivalInventoryState(
+        state?.survivalInventory,
+      );
+      const precheck = consumeInventoryBaseResources(currentInventory, {
+        wood,
+        scrap,
+      });
+      if ("error" in precheck) {
+        return { ok: false, error: precheck.error };
+      }
+
+      const actorName = state?.name || mainState?.name || "Agente";
+      const res = await baseStateSync.depositResources({
+        wood,
+        scrap,
+        actorName,
+      });
+      if (!res.ok) {
+        return res;
+      }
+
+      // Deduz da maleta apenas após confirmação real no Supabase
+      setState((prev: any) => {
+        const latestInv = normalizeSurvivalInventoryState(
+          prev?.survivalInventory,
+        );
+        const consumed = consumeInventoryBaseResources(latestInv, {
+          wood,
+          scrap,
+        });
+        if (!consumed.ok) return prev;
+        return {
+          ...prev,
+          survivalInventory: consumed.next,
+        };
+      });
+
+      return { ok: true };
+    },
+    [state?.survivalInventory, state?.name, mainState?.name, baseStateSync, setState],
+  );
+
+  const handleMasterAdjustBaseResources = useCallback(
+    async ({
+      woodDelta,
+      scrapDelta,
+    }: {
+      woodDelta: number;
+      scrapDelta: number;
+    }) => {
+      return baseStateSync.adjustResourcesMaster({
+        woodDelta,
+        scrapDelta,
+        actorName: "Mestre",
+      });
+    },
+    [baseStateSync],
+  );
+
+  const handleUnlockBaseNode = useCallback(
+    async (nodeId: string) => {
+      const actorName = isMestreAuth
+        ? state?.name || "Mestre"
+        : state?.name || mainState?.name || "Agente";
+      return baseStateSync.unlockNode(nodeId, actorName);
+    },
+    [isMestreAuth, state?.name, mainState?.name, baseStateSync],
+  );
+
+  const handleToggleFireplace = useCallback(
+    async (lit: boolean) => {
+      const actorName = isMestreAuth
+        ? state?.name || "Mestre"
+        : state?.name || mainState?.name || "Agente";
+      return baseStateSync.setFireplaceLit(lit, actorName);
+    },
+    [isMestreAuth, state?.name, mainState?.name, baseStateSync],
+  );
+
+  const handleCollectWaterFromBase = useCallback(async () => {
+    const waterTemplate = getWaterBottleCatalogTemplate();
+    const currentInventory = normalizeSurvivalInventoryState(
+      state?.survivalInventory,
+    );
+    const precheck = addItemToSurvivalInventory(currentInventory, {
+      ...waterTemplate,
+      quantity: 1,
+    });
+    if (!precheck.ok) {
+      return {
+        ok: false,
+        error:
+          "Sem espaço livre na maleta (1×1) para guardar a garrafa de água.",
+      };
+    }
+
+    const actorName = isMestreAuth
+      ? state?.name || "Mestre"
+      : state?.name || mainState?.name || "Agente";
+    const res = await baseStateSync.collectWaterBottle(actorName);
+    if (!res.ok) {
+      return res;
+    }
+
+    setState((prev: any) => {
+      const latestInv = normalizeSurvivalInventoryState(
+        prev?.survivalInventory,
+      );
+      const added = addItemToSurvivalInventory(latestInv, {
+        ...waterTemplate,
+        quantity: 1,
+      });
+      if (!added.ok) return prev;
+      return {
+        ...prev,
+        survivalInventory: added.next,
+      };
+    });
+
+    return { ok: true };
+  }, [
+    state?.survivalInventory,
+    state?.name,
+    mainState?.name,
+    isMestreAuth,
+    baseStateSync,
+    setState,
+  ]);
+
+  const handleStoreFoodInFridge = useCallback(
+    async (item: SurvivalInventoryItem, quantity: number) => {
+      const currentInventory = normalizeSurvivalInventoryState(
+        state?.survivalInventory,
+      );
+      const existing = currentInventory.items.find((it) => it.id === item.id);
+      const safeQty = Math.max(1, Math.floor(Number(quantity) || 1));
+      if (!existing || existing.quantity < safeQty) {
+        return {
+          ok: false,
+          error: "Quantidade insuficiente deste alimento na maleta.",
+        };
+      }
+
+      const actorName = isMestreAuth
+        ? state?.name || "Mestre"
+        : state?.name || mainState?.name || "Agente";
+      const res = await baseStateSync.storeFoodInFridge({
+        item: existing,
+        quantity: safeQty,
+        actorName,
+      });
+      if (!res.ok) {
+        return res;
+      }
+
+      setState((prev: any) => {
+        const latestInv = normalizeSurvivalInventoryState(
+          prev?.survivalInventory,
+        );
+        const latestItem = latestInv.items.find((it) => it.id === existing.id);
+        if (!latestItem) return prev;
+        const nextInv = updateItemQuantityInSurvivalInventory(
+          latestInv,
+          latestItem.id,
+          latestItem.quantity - safeQty,
+        );
+        return {
+          ...prev,
+          survivalInventory: nextInv,
+        };
+      });
+
+      return { ok: true };
+    },
+    [
+      state?.survivalInventory,
+      state?.name,
+      mainState?.name,
+      isMestreAuth,
+      baseStateSync,
+      setState,
+    ],
+  );
+
+  const handleWithdrawFoodFromFridge = useCallback(
+    async (fridgeItemId: string) => {
+      const targetItem = effectiveBaseState.fridgeItems.find(
+        (entry) => entry.id === fridgeItemId,
+      );
+      if (!targetItem) {
+        return {
+          ok: false,
+          error: "Alimento não encontrado na geladeira da Base.",
+        };
+      }
+
+      const currentInventory = normalizeSurvivalInventoryState(
+        state?.survivalInventory,
+      );
+      const precheck = addItemToSurvivalInventory(currentInventory, {
+        catalogId: targetItem.catalogId,
+        name: targetItem.name,
+        description: targetItem.description,
+        category: targetItem.category,
+        iconId: targetItem.iconId,
+        baseWidth: targetItem.baseWidth,
+        baseHeight: targetItem.baseHeight,
+        quantity: targetItem.quantity,
+        effect: targetItem.effect,
+        consumableOnUse: targetItem.consumableOnUse,
+      });
+      if (!precheck.ok) {
+        return {
+          ok: false,
+          error: `Sem espaço livre na maleta (${targetItem.baseWidth}×${targetItem.baseHeight}) para retirar "${targetItem.name}".`,
+        };
+      }
+
+      const actorName = isMestreAuth
+        ? state?.name || "Mestre"
+        : state?.name || mainState?.name || "Agente";
+      const res = await baseStateSync.withdrawFoodFromFridge({
+        fridgeItemId,
+        actorName,
+      });
+      if (!res.ok || !res.item) {
+        return {
+          ok: false,
+          error: res.error || "Não foi possível retirar o alimento da geladeira.",
+        };
+      }
+
+      const withdrawn = res.item;
+      setState((prev: any) => {
+        const latestInv = normalizeSurvivalInventoryState(
+          prev?.survivalInventory,
+        );
+        const added = addItemToSurvivalInventory(latestInv, {
+          catalogId: withdrawn.catalogId,
+          name: withdrawn.name,
+          description: withdrawn.description,
+          category: withdrawn.category,
+          iconId: withdrawn.iconId,
+          baseWidth: withdrawn.baseWidth,
+          baseHeight: withdrawn.baseHeight,
+          quantity: withdrawn.quantity,
+          effect: withdrawn.effect,
+          consumableOnUse: withdrawn.consumableOnUse,
+        });
+        if (!added.ok) return prev;
+        return {
+          ...prev,
+          survivalInventory: added.next,
+        };
+      });
+
+      return { ok: true };
+    },
+    [
+      effectiveBaseState.fridgeItems,
+      state?.survivalInventory,
+      state?.name,
+      mainState?.name,
+      isMestreAuth,
+      baseStateSync,
+      setState,
+    ],
+  );
+
+  const handleResetBase = useCallback(async () => {
+    const stateRes = await baseStateSync.resetBase();
+    if (!stateRes.ok) return stateRes;
+    const accessRes = await baseAccessSync.resetAllAccess();
+    if (!accessRes.ok) return accessRes;
+    return { ok: true };
+  }, [baseStateSync, baseAccessSync]);
+
+  const handleLeaveBase = useCallback(async () => {
+    const currentlyInBase =
+      baseAccessSync.isCurrentPlayerInBase || Boolean(mainState?.isInBase);
+
+    if (baseAccessSync.isCurrentPlayerInBase) {
+      const res = await baseAccessSync.leaveBase(
+        state?.name || mainState?.name || "Agente",
+      );
+      if (!res.ok) {
+        return res;
+      }
+    }
+
+    if (currentlyInBase) {
+      setMainState((prev: any) => {
+        if (!prev?.isInBase && !hasBaseTag(prev?.tags)) return prev;
+        return {
+          ...prev,
+          isInBase: false,
+          tags: removeBaseTag(prev?.tags),
+        };
+      });
+    }
+
+    setCurrentPage(isMestreAuth && !currentlyInBase ? "mestre" : "ficha");
+    return { ok: true };
+  }, [
+    baseAccessSync,
+    mainState?.isInBase,
+    mainState?.name,
+    state?.name,
+    isMestreAuth,
+  ]);
+
+  // Decaimento automático de Fome (-1 a cada 4h) e Sede (-1 a cada 2h) sincronizado ao Sistema de Dias
+  useEffect(() => {
+    if (!dayCycleSync.isHydrated) return;
+    const totalMinutes = getDayCycleTotalMinutes(dayCycleSync.state);
+
+    setMainState((prev: any) => {
+      const currentSurvival = normalizeSurvivalBarsState(prev?.survival);
+      const res = applyDayCycleElapsedToSurvivalBars(currentSurvival, totalMinutes);
+      if (!res.changed) return prev;
+
+      const summary = formatSurvivalDecaySummary(res.hungerLost, res.thirstLost);
+      const nextHistory = summary
+        ? [
+            `<span style="color: #fb923c;"><b>Sobrevivência</b>: ${summary}</span>`,
+            ...(Array.isArray(prev?.history) ? prev.history : []),
+          ].slice(0, 20)
+        : prev?.history;
+
+      return {
+        ...prev,
+        survival: res.next,
+        history: nextHistory,
+      };
+    });
+
+    setExtraFichas((prevList: any[]) => {
+      if (!Array.isArray(prevList) || prevList.length === 0) return prevList;
+      let anyChanged = false;
+      const nextList = prevList.map((ficha) => {
+        const currentSurvival = normalizeSurvivalBarsState(ficha?.survival);
+        const res = applyDayCycleElapsedToSurvivalBars(currentSurvival, totalMinutes);
+        if (!res.changed) return ficha;
+        anyChanged = true;
+        const summary = formatSurvivalDecaySummary(res.hungerLost, res.thirstLost);
+        const nextHistory = summary
+          ? [
+              `<span style="color: #fb923c;"><b>Sobrevivência</b>: ${summary}</span>`,
+              ...(Array.isArray(ficha?.history) ? ficha.history : []),
+            ].slice(0, 20)
+          : ficha?.history;
+        return {
+          ...ficha,
+          survival: res.next,
+          history: nextHistory,
+        };
+      });
+      return anyChanged ? nextList : prevList;
+    });
+  }, [
+    dayCycleSync.isHydrated,
+    dayCycleSync.state.roomId,
+    dayCycleSync.state.day,
+    dayCycleSync.state.minuteOfDay,
+  ]);
+
+  const [isDailySurvivalModalOpen, setIsDailySurvivalModalOpen] = useState(false);
+  const [dailySurvivalRollResult, setDailySurvivalRollResult] =
+    useState<DailySurvivalRollDisplayResult | null>(null);
+  const lastAutoOpenedSurvivalKeyRef = useRef<string | null>(null);
+  const activePendingSurvivalCheck = state.survival?.pendingCheck ?? null;
+
+  useEffect(() => {
+    const onSheetPage =
+      currentPage === "ficha" || currentPage === "ficha_extra";
+    if (!onSheetPage) return;
+    if (!activePendingSurvivalCheck) return;
+    const key = `${effectiveActiveFichaId}:${activePendingSurvivalCheck.day}:${activePendingSurvivalCheck.createdAt}`;
+    if (lastAutoOpenedSurvivalKeyRef.current !== key) {
+      lastAutoOpenedSurvivalKeyRef.current = key;
+      setDailySurvivalRollResult(null);
+      setIsDailySurvivalModalOpen(true);
+    }
+  }, [currentPage, effectiveActiveFichaId, activePendingSurvivalCheck]);
+
+  const survivalChestSync = useSurvivalChestSync({
+    roomId: currentRoomId,
+    userUid,
+    isMestreAuth,
+    isOnline,
+  });
+  const [isChestHudOpen, setIsChestHudOpen] = useState(false);
+  const lastAutoOpenedChestIdRef = useRef<string | null>(null);
+  const activeChest = survivalChestSync.pendingChests[0] ?? null;
+  useEffect(() => {
+    if (activeChest && lastAutoOpenedChestIdRef.current !== activeChest.id) {
+      lastAutoOpenedChestIdRef.current = activeChest.id;
+      setIsChestHudOpen(true);
+    } else if (!activeChest) {
+      setIsChestHudOpen(false);
+    }
+  }, [activeChest]);
+
+  const handleOpenPendingChest = useCallback(() => {
+    setIsChestHudOpen(true);
+  }, []);
+
+  const handleMinimizeChestHud = useCallback(() => {
+    setIsChestHudOpen(false);
+  }, []);
+
+  const handleChangeSurvivalInventory = useCallback(
+    (nextInventory: SurvivalInventoryState) => {
+      setState((prev: any) => ({
+        ...prev,
+        survivalInventory: nextInventory,
+      }));
+    },
+    [setState],
+  );
+
+  const handleChestItemCollectedToast = useCallback(
+    (msg: string) => {
+      const entry = `<span style="color: #fbbf24;"><b>Baú</b>: ${sanitizeRollHistoryHtml(msg)}</span>`;
+      setState((prev: any) => ({
+        ...prev,
+        history: [entry, ...prev.history].slice(0, 20),
+      }));
+    },
+    [setState],
+  );
 
   const handleLogoutMaster = useCallback(() => {
     void sessionUtilitiesSync.releaseOwnedPauseOnLogout();
@@ -3001,7 +3621,10 @@ export default function App() {
     if (prevState.autoMaxStats === false) {
       return { ...prevState, variables: newVars };
     }
-    const { hpMax, peMax, smMax } = calculateMaxStats(newVars);
+    const { hpMax: rawHpMax, peMax, smMax: rawSmMax } = calculateMaxStats(newVars);
+    const survivalCond = normalizeSurvivalBarsState(prevState?.survival).conditions;
+    const hpMax = Math.max(1, rawHpMax - (survivalCond?.appliedHpMaxPenalty ?? 0));
+    const smMax = Math.max(1, rawSmMax - (survivalCond?.appliedSmMaxPenalty ?? 0));
     return {
       ...prevState,
       variables: newVars,
@@ -3667,6 +4290,262 @@ export default function App() {
       ...prev,
       inventory: prev.inventory.map(() => ""),
     }));
+  };
+
+  const applySurvivalBarsUpdateWithRecovery = (
+    prev: any,
+    nextSurvival: SurvivalBarsState,
+    extraLogLine?: string,
+  ) => {
+    const recovered = reconcileSurvivalRecovery({
+      survival: nextSurvival,
+      hp: prev.hp ?? defaultState.hp,
+      sm: prev.sm ?? defaultState.sm,
+      statusEffects: prev.statusEffects,
+    });
+    const historyEntries: string[] = [];
+    if (recovered.recoveredKinds.length > 0) {
+      const labels = recovered.recoveredKinds
+        .map((k) => (k === "hunger" ? "Fome" : "Sede"))
+        .join(" e ");
+      historyEntries.push(
+        `<span style="color: #34d399;"><b>Sobrevivência</b>: ${labels} normalizada (penalidades removidas)</span>`,
+      );
+    }
+    if (extraLogLine) {
+      historyEntries.push(extraLogLine);
+    }
+    return {
+      ...prev,
+      survival: recovered.survival,
+      hp: recovered.hp,
+      sm: recovered.sm,
+      statusEffects: recovered.statusEffects,
+      history:
+        historyEntries.length > 0
+          ? [
+              ...historyEntries,
+              ...(Array.isArray(prev.history) ? prev.history : []),
+            ].slice(0, 20)
+          : prev.history,
+    };
+  };
+
+  const handleUpdateSurvivalBars = (nextSurvival: SurvivalBarsState) => {
+    setState((prev: any) =>
+      applySurvivalBarsUpdateWithRecovery(prev, nextSurvival),
+    );
+  };
+
+  const handleRollDailySurvivalCheck = (chosenKind?: SurvivalBarKind) => {
+    const currentSurvival = normalizeSurvivalBarsState(state.survival);
+    const pending = currentSurvival.pendingCheck;
+    if (!pending) return;
+
+    const effectiveKind: SurvivalBarKind =
+      pending.tied && chosenKind ? chosenKind : pending.kind;
+    const formula = getSurvivalTestFormula(effectiveKind);
+    const attrKey = SURVIVAL_RULES_REFERENCE[effectiveKind].attribute;
+    const hasAttr = Object.keys(state.variables || {}).some(
+      (k) => k.trim().toUpperCase() === attrKey,
+    );
+    const rollVars = hasAttr
+      ? state.variables
+      : { ...(state.variables || {}), [attrKey]: 0 };
+    const roll = parseAndRoll(formula, rollVars);
+    if (!roll) return;
+
+    const resolved = resolveDailySurvivalCheckRoll({
+      survival: currentSurvival,
+      hp: state.hp,
+      sm: state.sm,
+      statusEffects: state.statusEffects,
+      rollTotal: roll.result,
+      chosenKind: effectiveKind,
+    });
+    if (!resolved) return;
+
+    const prevHpCurrent = state.hp?.current ?? 0;
+    const reconciledUs =
+      resolved.nextHp.current !== prevHpCurrent
+        ? reconcileHpChangeForUltimoSuspiro({
+            prevUltimoSuspiro: state.ultimoSuspiro,
+            prevHp: prevHpCurrent,
+            nextHp: resolved.nextHp.current,
+            maxHp: resolved.nextHp.max,
+          })
+        : null;
+
+    const kindName = SURVIVAL_RULES_REFERENCE[resolved.kind].name;
+    const statusColor = resolved.success ? "#34d399" : "#ef4444";
+    const statusLabel = resolved.success
+      ? `SUCESSO (${resolved.rollTotal} ≥ Dif. ${resolved.difficulty})`
+      : `FALHA (${resolved.rollTotal} < Dif. ${resolved.difficulty})`;
+    const autoOtherLine = resolved.autoAppliedOther
+      ? `<br><span style="font-size:11px;color:#fca5a5;">Efeito automático: ${resolved.autoAppliedOther.summary}</span>`
+      : "";
+    const historyLine = `<b>Teste Diário · ${kindName} (${resolved.rule.label})</b><br>Rolagem: ${formula.toUpperCase()} (Dif. ${resolved.difficulty})<br><span style="font-size:11px">${roll.details}</span><br><span class="log-result" style="color:${statusColor};">Resultado: ${resolved.rollTotal} — ${resolved.success ? "RESISTIU" : resolved.penaltySummary || "FALHA"}</span>${autoOtherLine}`;
+
+    setState((prev: any) => ({
+      ...prev,
+      survival: resolved.nextSurvival,
+      hp: reconciledUs
+        ? { ...resolved.nextHp, current: reconciledUs.hpCurrent }
+        : resolved.nextHp,
+      sm: resolved.nextSm,
+      statusEffects: resolved.nextStatusEffects,
+      ...(reconciledUs ? { ultimoSuspiro: reconciledUs.ultimoSuspiro } : {}),
+      history: [
+        historyLine,
+        ...(Array.isArray(prev.history) ? prev.history : []),
+      ].slice(0, 20),
+    }));
+
+    setDailySurvivalRollResult({
+      success: resolved.success,
+      kind: resolved.kind,
+      targetStage: resolved.targetStage,
+      rollTotal: resolved.rollTotal,
+      difficulty: resolved.difficulty,
+      details: roll.details,
+      formula: formula.toUpperCase(),
+      penaltySummary: resolved.penaltySummary,
+      autoAppliedOtherSummary: resolved.autoAppliedOther?.summary ?? null,
+    });
+
+    const autoOtherSuffix = resolved.autoAppliedOther
+      ? ` · Automático: ${resolved.autoAppliedOther.summary}`
+      : "";
+
+    setLastRollResult({
+      formula: `${resolved.rule.label} · ${formula.toUpperCase()}`,
+      result: roll.result,
+      details: `${statusLabel} · ${roll.details}${autoOtherSuffix}`,
+      critical: roll.critical,
+    });
+
+    if (playerSettings.showRollNotifications) {
+      setRollToast({
+        id: Date.now(),
+        formula: `Dia ${pending.day} · ${resolved.rule.label}`,
+        result: roll.result,
+        details: `${
+          resolved.success
+            ? `Resistiu (${resolved.rollTotal} ≥ Dif. ${resolved.difficulty})`
+            : resolved.penaltySummary || statusLabel
+        }${autoOtherSuffix}`,
+        critical: roll.critical,
+      });
+    }
+
+    triggerShake();
+    vibrate(
+      !resolved.success || resolved.autoAppliedOther ? [60, 40, 80] : 35,
+    );
+  };
+
+  const handleConsumeSurvivalItem = (item: SurvivalInventoryItem): string | null => {
+    const eff = item.effect;
+    if (eff.type === "restore_hunger") {
+      vibrate(40);
+      const logLine = `<span style="color: #fb923c;"><b>${sanitizeRollHistoryHtml(item.name)}</b>: +${eff.amount} Fome</span>`;
+      setState((prev: any) =>
+        applySurvivalBarsUpdateWithRecovery(
+          prev,
+          adjustSurvivalBarValue(
+            normalizeSurvivalBarsState(prev.survival),
+            "hunger",
+            eff.amount,
+          ),
+          logLine,
+        ),
+      );
+      return `Fome restaurada (+${eff.amount}).`;
+    }
+
+    if (eff.type === "restore_thirst") {
+      vibrate(40);
+      const logLine = `<span style="color: #38bdf8;"><b>${sanitizeRollHistoryHtml(item.name)}</b>: +${eff.amount} Sede</span>`;
+      setState((prev: any) =>
+        applySurvivalBarsUpdateWithRecovery(
+          prev,
+          adjustSurvivalBarValue(
+            normalizeSurvivalBarsState(prev.survival),
+            "thirst",
+            eff.amount,
+          ),
+          logLine,
+        ),
+      );
+      return `Sede restaurada (+${eff.amount}).`;
+    }
+
+    if (eff.type === "restore_hunger_thirst") {
+      vibrate(45);
+      const logLine = `<span style="color: #f59e0b;"><b>${sanitizeRollHistoryHtml(item.name)}</b>: +${eff.hunger} Fome · +${eff.thirst} Sede</span>`;
+      setState((prev: any) => {
+        const s1 = adjustSurvivalBarValue(
+          normalizeSurvivalBarsState(prev.survival),
+          "hunger",
+          eff.hunger,
+        );
+        const s2 = adjustSurvivalBarValue(s1, "thirst", eff.thirst);
+        return applySurvivalBarsUpdateWithRecovery(prev, s2, logLine);
+      });
+      return `Fome (+${eff.hunger}) e Sede (+${eff.thirst}) restauradas.`;
+    }
+
+    if (eff.type === "heal_hp") {
+      const currentHp = state.hp?.current ?? 0;
+      const maxHp = state.hp?.max ?? currentHp;
+      const reconciled = reconcileHpChangeForUltimoSuspiro({
+        prevUltimoSuspiro: state.ultimoSuspiro,
+        prevHp: currentHp,
+        nextHp: Math.min(maxHp, currentHp + eff.amount),
+        maxHp,
+        isMaster: isMestreAuth,
+      });
+      if (reconciled.blockedDeadEdit) {
+        setRollToast({
+          id: Date.now(),
+          kind: "ultimo_suspiro",
+          formula: "MORTE DEFINITIVA",
+          result: "3/3",
+          details: "Itens de cura não revertem morte definitiva.",
+          eventSeverity: "dead",
+        });
+        return null;
+      }
+      vibrate(50);
+      if (effectiveActiveFichaId === "main") {
+        authoritativeUltimoSuspiroRef.current = reconciled.ultimoSuspiro;
+      }
+      const logLine = `<span style="color: #34d399;"><b>${sanitizeRollHistoryHtml(item.name)}</b>: +${eff.amount} PV</span>`;
+      setState((prev: any) => ({
+        ...prev,
+        hp: { ...prev.hp, current: reconciled.hpCurrent },
+        ultimoSuspiro: reconciled.ultimoSuspiro,
+        history: [logLine, ...(Array.isArray(prev.history) ? prev.history : [])].slice(0, 20),
+      }));
+      return `PV restaurado em +${eff.amount}.`;
+    }
+
+    if (eff.type === "restore_sm") {
+      vibrate(45);
+      const logLine = `<span style="color: #c084fc;"><b>${sanitizeRollHistoryHtml(item.name)}</b>: +${eff.amount} SM</span>`;
+      setState((prev: any) => {
+        const curSm = prev.sm?.current ?? 0;
+        const maxSm = prev.sm?.max ?? curSm;
+        return {
+          ...prev,
+          sm: { ...prev.sm, current: Math.min(maxSm, curSm + eff.amount) },
+          history: [logLine, ...(Array.isArray(prev.history) ? prev.history : [])].slice(0, 20),
+        };
+      });
+      return `Sanidade Mental restaurada (+${eff.amount} SM).`;
+    }
+
+    return `${item.name} utilizado.`;
   };
 
   const clearHistory = () => {
@@ -4928,6 +5807,7 @@ export default function App() {
             data-bg-mode={hasCustomBg ? "custom" : "default"}
             data-bg-source={hasSceneBg ? "scene" : hasThemeMediaBg ? "customization" : "default"}
             data-bg-media-type={resolvedBgMediaType}
+            data-day-period={dayCycleSync.period}
             className="fixed inset-0 z-0 pointer-events-none overflow-hidden"
             style={{
               ...(hasCustomBg
@@ -4941,7 +5821,7 @@ export default function App() {
                       backgroundSize: "100% 100%",
                       backgroundPosition: "center",
                       backgroundRepeat: "no-repeat",
-                      backgroundColor: "#350306",
+                      backgroundColor: dayCycleSync.isNight ? "#070914" : "#350306",
                       transition: cutsceneState?.active
                         ? `transform ${cutsceneState.duration || 6}s ease-out`
                         : undefined,
@@ -4961,6 +5841,23 @@ export default function App() {
               willChange: cutsceneState?.active ? "transform" : "auto",
             }}
           >
+            {/* Camada noturna dedicada (/fundo_noite.svg) com transição suave ao escurecer */}
+            {!hasCustomBg && (
+              <div
+                data-testid="night-svg-background"
+                aria-hidden="true"
+                className={`absolute inset-0 pointer-events-none transition-opacity duration-700 ${
+                  dayCycleSync.isNight ? "opacity-100" : "opacity-0"
+                }`}
+                style={{
+                  backgroundImage: `url('/fundo_noite.svg')`,
+                  backgroundSize: "100% 100%",
+                  backgroundPosition: "center",
+                  backgroundRepeat: "no-repeat",
+                  backgroundColor: "#070914",
+                }}
+              />
+            )}
             {hasCustomBg &&
               activeBgUrl &&
               (isVideoBg ? (
@@ -5279,6 +6176,17 @@ GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
         }}
       />
 
+      <BaseAccessRequestModal
+        isOpen={showBaseRequestModal}
+        playerName={mainState?.name || "Agente"}
+        currentRequest={baseAccessSync.currentPlayerRequest}
+        isSubmitting={baseAccessSync.isSubmitting}
+        onRequestAccess={() =>
+          baseAccessSync.requestAccess(mainState?.name || "Agente")
+        }
+        onClose={() => setShowBaseRequestModal(false)}
+      />
+
       <ModeTransitionEffect phase={modeFadePhase} />
 
       {(showModeModal || hasOpenedModeModal) && (
@@ -5447,6 +6355,8 @@ GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
           unreadHandoutsCount={handoutsSync.unreadCount}
           onLogoutMaster={isMestreAuth ? handleLogoutMaster : undefined}
           customization={tabletopThemeSync.customization}
+          isBaseUnlocked={baseAccessSync.isCurrentPlayerUnlocked}
+          onOpenBaseAccessModal={() => setShowBaseRequestModal(true)}
         />
 
       <main className="flex-1 min-w-0 w-full transition-all min-h-[100dvh] relative z-10 flex flex-col">
@@ -5468,10 +6378,68 @@ GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
           </button>
         )}
 
+        {/* Indicador de Temperatura (à esquerda) + Dias e Horário (Dia/Noite) no canto superior direito + Fome/Sede recolhível na ficha */}
+        {currentPage !== "mestre" && (
+          <div
+            style={{ top: "max(0.75rem, env(safe-area-inset-top, 0.75rem))" }}
+            className="absolute right-3 lg:right-5 z-40 flex flex-col items-end pointer-events-none"
+          >
+            <div className="flex items-center gap-2 sm:gap-3">
+              <TemperatureIndicator
+                variant="stacked"
+                day={dayCycleSync.state.day}
+                minuteOfDay={dayCycleSync.state.minuteOfDay}
+                isRlMode={isRlMode}
+                isBaseRegulated={isPlayerTempRegulated}
+                regulatedTempC={BASE_REGULATED_TEMPERATURE_C}
+                onClick={
+                  isMestreAuth
+                    ? () => {
+                        setCurrentPage("mestre");
+                        setMestreTab("dias");
+                      }
+                    : undefined
+                }
+              />
+              <DayCycleCornerBadge
+                variant="stacked"
+                day={dayCycleSync.state.day}
+                period={dayCycleSync.period}
+                formattedTime={dayCycleSync.formattedTime}
+                isRlMode={isRlMode}
+                onClick={
+                  isMestreAuth
+                    ? () => {
+                        setCurrentPage("mestre");
+                        setMestreTab("dias");
+                      }
+                    : undefined
+                }
+              />
+            </div>
+            {(currentPage === "ficha" || currentPage === "ficha_extra") && (
+              <div className="-mt-1">
+                <SurvivalBarsDropdown
+                  survival={state.survival}
+                  isRlMode={isRlMode}
+                  onChange={handleUpdateSurvivalBars}
+                  onOpenPendingCheck={() => {
+                    setDailySurvivalRollResult(null);
+                    setIsDailySurvivalModalOpen(true);
+                  }}
+                />
+              </div>
+            )}
+          </div>
+        )}
+
         {showPlayerSceneOverlay && (
           <PlayerSceneOverlayBar
             publicState={sceneDirectorSync.publicState}
             isRlMode={isRlMode}
+            extraTopClearance={
+              currentPage === "ficha" || currentPage === "ficha_extra"
+            }
           />
         )}
 
@@ -5480,7 +6448,7 @@ GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
           className="flex-1 flex flex-col w-full min-w-0"
         >
         {(currentPage === "ficha" || currentPage === "ficha_extra") && (
-        <div className={`home-sheet-container max-w-7xl mx-auto w-full ${showPlayerSceneOverlay ? "pt-2.5 lg:pt-3" : "pt-14 lg:pt-6"} pb-32 sm:pb-28 lg:pb-20 px-2.5 sm:px-4 lg:px-6 flex flex-col gap-3.5 sm:gap-4 lg:gap-6`}>
+        <div className={`home-sheet-container max-w-7xl mx-auto w-full ${showPlayerSceneOverlay ? "pt-2.5 lg:pt-3" : "pt-[4.75rem] lg:pt-[4.75rem]"} pb-32 sm:pb-28 lg:pb-20 px-2.5 sm:px-4 lg:px-6 flex flex-col gap-3.5 sm:gap-4 lg:gap-6`}>
           {currentPage === "ficha_extra" && activeFichaId !== "main" && (
             <div className="w-full bg-[#0d0d13]/95 border border-[#262634] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 font-mono">
               <div className="flex flex-wrap items-center gap-2 min-w-0">
@@ -5612,8 +6580,8 @@ GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
                   <>
                     <div className="section-title flex-wrap">
                       <span>Variáveis de Status</span>
-                      <div className="ml-auto flex items-center gap-2 shrink-0">
-                        {!isSheetRlMode && (
+                      {!isSheetRlMode && (
+                        <div className="ml-auto flex items-center gap-2 shrink-0">
                           <button
                             type="button"
                             data-testid="sheet-profile-button"
@@ -5630,15 +6598,8 @@ GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
                             <ProfileSymbolIcon symbol={profileDef.symbol} size={12} />
                             <span>{profileDef.name}</span>
                           </button>
-                        )}
-                        <span
-                          data-testid="status-attr-limit"
-                          className="font-mono text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.16em] text-[#9b9caa] tabular-nums select-none"
-                          title={`Limite base no LV ${currentLv}: 3 + (2 × (${currentLv} - 1)) = ${baseAttrLimit} (+ bônus do perfil ${profileDef.name})`}
-                        >
-                          BASE <span className="text-[#ededed]">{baseAttrLimit}</span>
-                        </span>
-                      </div>
+                        </div>
+                      )}
                     </div>
                     <div className="flex flex-col gap-2.5">
                       {Object.entries(state.variables).map(([key, value]) => {
@@ -6371,22 +7332,16 @@ GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
             </div>
           )}
 
-          <div className="section">
-            <div className="section-title">Inventário</div>
-            <div className="inv-grid">
-              {[0, 1, 2, 3, 4, 5].map((i) => (
-                <input
-                  key={i}
-                  type="text"
-                  className="inv-slot"
-                  placeholder={`Slot ${i + 1}`}
-                  value={state.inventory[i]}
-                  onFocus={() => vibrate(15)}
-                  onChange={(e) => updateInventory(i, e.target.value)}
-                />
-              ))}
-            </div>
-          </div>
+          <SurvivalInventorySection
+            survivalInventory={state.survivalInventory}
+            isMaster={isMestreAuth}
+            masterCatalogItems={survivalChestSync.catalogItems}
+            pendingChestsCount={survivalChestSync.pendingChests.length}
+            onOpenPendingChest={handleOpenPendingChest}
+            onChangeInventory={handleChangeSurvivalInventory}
+            onConsumeEffect={handleConsumeSurvivalItem}
+            onRollFormula={executeRoll}
+          />
 
           <div className="section">
             <div className="section-title">Sistema Carnamal</div>
@@ -6835,6 +7790,32 @@ GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
         </div>
       )}
 
+      {currentPage === "base" &&
+        (baseAccessSync.isCurrentPlayerUnlocked || isMestreAuth) && (
+          <BaseView
+            isInBase={
+              baseAccessSync.isCurrentPlayerInBase ||
+              Boolean(mainState?.isInBase)
+            }
+            isPlayerTempRegulated={isPlayerTempRegulated}
+            isMestreAuth={isMestreAuth}
+            baseState={effectiveBaseState}
+            inventoryResources={inventoryBaseResources}
+            inventoryItems={state?.survivalInventory?.items || []}
+            isSaving={baseStateSync.isSaving}
+            isLeavingBase={baseAccessSync.isSubmitting}
+            syncError={baseStateSync.syncError}
+            onDepositResources={handleDepositToBase}
+            onMasterAdjustResources={handleMasterAdjustBaseResources}
+            onUnlockNode={handleUnlockBaseNode}
+            onToggleFireplace={handleToggleFireplace}
+            onCollectWater={handleCollectWaterFromBase}
+            onStoreFoodInFridge={handleStoreFoodInFridge}
+            onWithdrawFoodFromFridge={handleWithdrawFoodFromFridge}
+            onLeaveBase={handleLeaveBase}
+          />
+        )}
+
       {currentPage === "mestre" && isMestreAuth && (
         <div className="min-h-[100dvh] pb-24 font-sans">
           <LazyModuleBoundary isRlMode={isRlMode} label="Carregando Painel do Mestre...">
@@ -6866,6 +7847,10 @@ GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
               onOpenModeModal={handleOpenModeModal}
               onLogoutMaster={handleLogoutMaster}
               customization={tabletopThemeSync.customization}
+              dayCount={dayCycleSync.state.day}
+              dayPeriod={dayCycleSync.period}
+              dayFormattedTime={dayCycleSync.formattedTime}
+              dayMinuteOfDay={dayCycleSync.state.minuteOfDay}
             />
 
             {sessionUtilitiesSync.isPauseActiveForSession && (
@@ -7050,6 +8035,13 @@ GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
                   onSendDataToPlayers={masterDataPushSync.sendDataToPlayers}
                   onInvokeCreatureSheets={handleInvokeCreatureSheets}
                   onOpenInitiativesTab={() => setMestreTab("fichas")}
+                  survivalCatalogItems={survivalChestSync.catalogItems}
+                  isSavingSurvivalCatalog={survivalChestSync.isSavingCatalog}
+                  isSendingSurvivalChest={survivalChestSync.isSendingChest}
+                  onSaveSurvivalCatalogItem={survivalChestSync.saveCatalogItem}
+                  onDeleteSurvivalCatalogItem={survivalChestSync.deleteCatalogItem}
+                  onResetSurvivalCatalog={survivalChestSync.resetCatalogToDefaults}
+                  onSendSurvivalChest={survivalChestSync.sendChestToPlayers}
                 />
               </div>
             )}
@@ -7080,6 +8072,12 @@ GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
               </div>
             )}
 
+            {mestreTab === "dias" && (
+              <div className="pt-2">
+                <MasterDaysView dayCycle={dayCycleSync} />
+              </div>
+            )}
+
             {mestreTab === "utilities" && (
               <div className="pt-2">
                 <MasterUtilitiesView
@@ -7094,6 +8092,16 @@ GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
                   libraryFoldersCount={masterLibrarySync.folders.length}
                   onOpenLibrary={() => setMestreTab("biblioteca")}
                   sessionUtilities={sessionUtilitiesSync}
+                  baseState={effectiveBaseState}
+                  baseMembersCount={
+                    Object.values(baseAccessSync.state.members).filter(
+                      (m) => m.unlocked,
+                    ).length
+                  }
+                  isResettingBase={
+                    baseStateSync.isSaving || baseAccessSync.isSubmitting
+                  }
+                  onResetBase={handleResetBase}
                 />
               </div>
             )}
@@ -7291,6 +8299,18 @@ GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
         />
       )}
 
+      <SurvivalDailyCheckModal
+        isOpen={isDailySurvivalModalOpen}
+        survival={state.survival}
+        pendingCheck={activePendingSurvivalCheck}
+        lastResult={dailySurvivalRollResult}
+        onRoll={handleRollDailySurvivalCheck}
+        onClose={() => {
+          setIsDailySurvivalModalOpen(false);
+          setDailySurvivalRollResult(null);
+        }}
+      />
+
       <RollNotificationToast
         roll={rollToast}
         onDismiss={dismissRollToast}
@@ -7307,6 +8327,15 @@ GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
           setQuickViewHandout(handout);
         }}
       />
+
+      {isMestreAuth && (
+        <BaseAccessRequestToast
+          requests={baseAccessSync.pendingRequests}
+          resolvingPlayerId={baseAccessSync.resolvingPlayerId}
+          onApprove={baseAccessSync.approveRequest}
+          onDeny={baseAccessSync.denyRequest}
+        />
+      )}
 
       {(activeQuickViewHandout || hasOpenedQuickHandout) && (
         <Suspense fallback={null}>
@@ -7402,6 +8431,25 @@ GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
           />
         </Suspense>
       )}
+
+      <ConfettiCelebrationOverlay
+        burst={sessionUtilitiesSync.activeConfetti}
+        reducedMotion={playerSettings.reducedMotion}
+        ostAudioAccepted={ostAudioAccepted}
+        isMestre={isMestreAuth}
+        onComplete={sessionUtilitiesSync.clearActiveConfetti}
+      />
+
+      <SurvivalChestHudModal
+        chest={activeChest}
+        isOpen={Boolean(activeChest && isChestHudOpen)}
+        inventory={state.survivalInventory}
+        onChangeInventory={handleChangeSurvivalInventory}
+        onCollectChestItem={survivalChestSync.removeChestItem}
+        onDismissChest={survivalChestSync.dismissChest}
+        onMinimize={handleMinimizeChestHud}
+        onItemCollectedToast={handleChestItemCollectedToast}
+      />
 
       <PlayerDataPushFadeOverlay phase={masterDataPushSync.fadePhase} />
       </div>

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase, supabaseAnonKey, supabaseUrl } from "../lib/supabase";
 import type {
+  ConfettiBurstPayload,
   CreatePollInput,
   PauseMutationInput,
   PollComputedResults,
@@ -8,6 +9,7 @@ import type {
   SessionPauseState,
   SessionPoll,
   SessionUtilityActionResult,
+  TriggerConfettiInput,
 } from "../types/sessionUtilities";
 import {
   PAUSE_HEARTBEAT_INTERVAL_MS,
@@ -34,6 +36,10 @@ import {
 import { isTableMissingError } from "../utils/masterNotes";
 import { sanitizeRoomKey } from "../utils/tabletopCustomization";
 import { createVisibilityPoller } from "../utils/visibilityPolling";
+import {
+  createConfettiBurstPayload,
+  normalizeConfettiBurstPayload,
+} from "../utils/confettiEffect";
 
 type UtilitiesBackendMode = "unknown" | "dedicated" | "players_fallback";
 
@@ -106,6 +112,14 @@ export interface UseSessionUtilitiesSyncReturn {
   dismissPollPopup: () => void;
   reopenPollPopup: () => void;
   clearMasterPollView: () => void;
+
+  activeConfetti: ConfettiBurstPayload | null;
+  isSendingConfetti: boolean;
+  confettiError: string | null;
+  triggerConfetti: (
+    input?: TriggerConfettiInput,
+  ) => Promise<SessionUtilityActionResult>;
+  clearActiveConfetti: (id?: string) => void;
 }
 
 /**
@@ -142,6 +156,12 @@ export function useSessionUtilitiesSync({
   const [isSavingPoll, setIsSavingPoll] = useState(false);
   const [isSubmittingVote, setIsSubmittingVote] = useState(false);
   const [pollError, setPollError] = useState<string | null>(null);
+
+  const [activeConfetti, setActiveConfetti] =
+    useState<ConfettiBurstPayload | null>(null);
+  const [isSendingConfetti, setIsSendingConfetti] = useState(false);
+  const [confettiError, setConfettiError] = useState<string | null>(null);
+  const seenConfettiIdsRef = useRef<string[]>([]);
 
   const [clockNow, setClockNow] = useState<number>(() => Date.now());
 
@@ -358,6 +378,22 @@ export function useSessionUtilitiesSync({
     [safeRoom],
   );
 
+  const applyIncomingConfetti = useCallback(
+    (raw: unknown) => {
+      const normalized = normalizeConfettiBurstPayload(raw, safeRoom);
+      if (!normalized) return;
+      if (seenConfettiIdsRef.current.includes(normalized.id)) {
+        return;
+      }
+      seenConfettiIdsRef.current = [
+        ...seenConfettiIdsRef.current.slice(-29),
+        normalized.id,
+      ];
+      setActiveConfetti(normalized);
+    },
+    [safeRoom],
+  );
+
   // Busca completa (usada no mount, reconexão e polling de salvaguarda) com coalescência por epoch
   const syncFullStateFromServer = useCallback(async () => {
     if (!isOnline) return;
@@ -503,6 +539,8 @@ export function useSessionUtilitiesSync({
       setPollVotes([]);
       setDismissedPollId(null);
       setClearedMasterPollId(null);
+      setActiveConfetti(null);
+      seenConfettiIdsRef.current = [];
     }
 
     if (!isOnline) return;
@@ -535,6 +573,10 @@ export function useSessionUtilitiesSync({
         if (cancelled) return;
         applyIncomingVote(payload);
       })
+      .on("broadcast", { event: "confetti_burst" }, ({ payload }) => {
+        if (cancelled) return;
+        applyIncomingConfetti(payload);
+      })
       .subscribe((status) => {
         if (cancelled) return;
         if (status === "SUBSCRIBED") {
@@ -562,6 +604,7 @@ export function useSessionUtilitiesSync({
     applyIncomingPause,
     applyIncomingPoll,
     applyIncomingVote,
+    applyIncomingConfetti,
   ]);
 
   // Canal dedicado de Postgres Changes com nome único por montagem (evita colisão em StrictMode)
@@ -1519,6 +1562,75 @@ export function useSessionUtilitiesSync({
     }
   }, []);
 
+  const clearActiveConfetti = useCallback((id?: string) => {
+    setActiveConfetti((prev) => {
+      if (!prev) return null;
+      if (id && prev.id !== id) return prev;
+      return null;
+    });
+  }, []);
+
+  const triggerConfetti = useCallback(
+    async (
+      input?: TriggerConfettiInput,
+    ): Promise<SessionUtilityActionResult> => {
+      if (!isMestreAuth || !userUid) {
+        return {
+          ok: false,
+          error: "Apenas o Mestre autenticado pode disparar confetes.",
+        };
+      }
+
+      const payload = createConfettiBurstPayload({
+        roomId: safeRoom,
+        triggeredBy: userUid,
+        creatureName: input?.creatureName,
+      });
+
+      setConfettiError(null);
+
+      if (input?.localOnly) {
+        applyIncomingConfetti(payload);
+        return { ok: true };
+      }
+
+      if (!isOnline || !channelRef.current) {
+        const msg =
+          "Sem conexão ativa com o canal da mesa. Reconecte ou use o teste local.";
+        setConfettiError(msg);
+        return { ok: false, error: msg };
+      }
+
+      setIsSendingConfetti(true);
+      try {
+        const status = await channelRef.current.send({
+          type: "broadcast",
+          event: "confetti_burst",
+          payload,
+        });
+
+        if (status !== "ok") {
+          const msg =
+            "Falha ao transmitir confetes para a mesa em tempo real. Tente novamente.";
+          setConfettiError(msg);
+          return { ok: false, error: msg };
+        }
+
+        // Dispara também na tela do Mestre para feedback simultâneo
+        applyIncomingConfetti(payload);
+        return { ok: true };
+      } catch (err: any) {
+        const msg =
+          err?.message || "Erro ao enviar efeito de confetes para os jogadores.";
+        setConfettiError(msg);
+        return { ok: false, error: msg };
+      } finally {
+        setIsSendingConfetti(false);
+      }
+    },
+    [isMestreAuth, userUid, safeRoom, isOnline, applyIncomingConfetti],
+  );
+
   const visiblePollForMaster =
     activePoll && clearedMasterPollId === activePoll.id ? null : activePoll;
 
@@ -1554,5 +1666,11 @@ export function useSessionUtilitiesSync({
     dismissPollPopup,
     reopenPollPopup,
     clearMasterPollView,
+
+    activeConfetti,
+    isSendingConfetti,
+    confettiError,
+    triggerConfetti,
+    clearActiveConfetti,
   };
 }

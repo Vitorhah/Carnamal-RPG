@@ -1,12 +1,15 @@
 import React, { useState, Suspense } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Wrench, UserX, Loader2, CheckCircle2, AlertTriangle, Library } from "lucide-react";
+import { Wrench, UserX, Loader2, CheckCircle2, AlertTriangle, Library, RotateCcw } from "lucide-react";
 import { MinigameConfig, MinigameResultPayload } from "../types/minigames";
 import { CLINICAL_EASE } from "./MotionPrimitives";
 import { LazyModuleFallback } from "./LazyModuleBoundary";
 import { MasterPauseCard } from "./utilities/MasterPauseCard";
 import { MasterPollCard } from "./utilities/MasterPollCard";
+import { MasterConfettiCard } from "./utilities/MasterConfettiCard";
 import type { UseSessionUtilitiesSyncReturn } from "../services/useSessionUtilitiesSync";
+import type { BaseSharedState, BaseStateActionResult } from "../types/baseSystem";
+import { BASE_SKILL_TREE_NODES } from "../utils/baseSystem";
 
 const LazyMasterMinigamesPanel = React.lazy(() =>
   import("./minigames/MasterMinigamesPanel").then((m) => ({
@@ -32,6 +35,10 @@ export interface MasterUtilitiesViewProps {
   libraryFoldersCount: number;
   onOpenLibrary: () => void;
   sessionUtilities: UseSessionUtilitiesSyncReturn;
+  baseState: BaseSharedState;
+  baseMembersCount: number;
+  isResettingBase: boolean;
+  onResetBase: () => Promise<BaseStateActionResult>;
 }
 
 export function MasterUtilitiesView({
@@ -46,12 +53,39 @@ export function MasterUtilitiesView({
   libraryFoldersCount,
   onOpenLibrary,
   sessionUtilities,
+  baseState,
+  baseMembersCount,
+  isResettingBase,
+  onResetBase,
 }: MasterUtilitiesViewProps) {
   const [isCleaning, setIsCleaning] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: "success" | "info" | "error";
     text: string;
   } | null>(null);
+  const [confirmingBaseReset, setConfirmingBaseReset] = useState(false);
+  const [baseResetFeedback, setBaseResetFeedback] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
+
+  const handleConfirmResetBase = async () => {
+    if (isResettingBase) return;
+    setBaseResetFeedback(null);
+    const res = await onResetBase();
+    if (res.ok) {
+      setConfirmingBaseReset(false);
+      setBaseResetFeedback({
+        type: "success",
+        text: "Base resetada com sucesso: Madeira, Sucata, aprimoramentos da árvore e acessos foram reiniciados para toda a mesa.",
+      });
+    } else {
+      setBaseResetFeedback({
+        type: "error",
+        text: res.error || "Não foi possível resetar a Base.",
+      });
+    }
+  };
 
   const handleDisconnectClick = async () => {
     if (isCleaning) return;
@@ -128,6 +162,14 @@ export function MasterUtilitiesView({
         onClearClosedPoll={sessionUtilities.clearMasterPollView}
       />
 
+      {/* CONFETES DE VITÓRIA */}
+      <MasterConfettiCard
+        roomId={sessionUtilities.roomId}
+        isSending={sessionUtilities.isSendingConfetti}
+        syncError={sessionUtilities.confettiError}
+        onTriggerConfetti={sessionUtilities.triggerConfetti}
+      />
+
       <div className="bg-[#0c0c10] border border-[#202028] rounded-none p-4 sm:p-5 flex flex-col gap-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="min-w-0">
@@ -195,6 +237,90 @@ export function MasterUtilitiesView({
                 />
               )}
               <span>{feedback.text}</span>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+
+      {/* Reset da Base (Carnamal II) */}
+      <div className="bg-[#0c0c10] border border-[#202028] rounded-none p-4 sm:p-5 flex flex-col gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="min-w-0">
+            <h3 className="text-sm font-bold text-white uppercase tracking-wider">
+              Resetar Base
+            </h3>
+            <p className="text-[11px] text-[#9c9eb0] tabular-nums mt-1">
+              {baseState.resources.wood} Madeira · {baseState.resources.scrap} Sucata ·{" "}
+              {baseState.unlockedNodeIds.length}/{BASE_SKILL_TREE_NODES.length} módulos ·{" "}
+              {baseMembersCount} agente{baseMembersCount === 1 ? "" : "s"} liberado
+              {baseMembersCount === 1 ? "" : "s"}
+            </p>
+            <p className="text-xs text-[#8c8d9c] mt-1">
+              Zera o estoque compartilhado de Madeira e Sucata, bloqueia novamente todos os aprimoramentos da árvore e revoga acessos da Base na mesa.
+            </p>
+          </div>
+
+          {!confirmingBaseReset ? (
+            <button
+              type="button"
+              onClick={() => {
+                setBaseResetFeedback(null);
+                setConfirmingBaseReset(true);
+              }}
+              disabled={isResettingBase}
+              className="min-h-[44px] px-4 py-2.5 bg-[#200b0e] hover:bg-[#8f171c] disabled:opacity-55 border border-[#8f171c]/70 text-white text-xs font-bold uppercase tracking-wider rounded-none transition-colors cursor-pointer touch-manipulation flex items-center justify-center gap-2 shrink-0"
+            >
+              <RotateCcw size={15} />
+              <span>Resetar Base</span>
+            </button>
+          ) : (
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setConfirmingBaseReset(false)}
+                disabled={isResettingBase}
+                className="min-h-[44px] px-3.5 py-2 bg-[#14141c] hover:bg-[#1e1e2a] border border-[#2d2d3b] text-[#c7c8d6] text-xs font-bold uppercase tracking-wider rounded-none transition-colors cursor-pointer touch-manipulation"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmResetBase}
+                disabled={isResettingBase}
+                className="min-h-[44px] px-4 py-2 bg-[#8f171c] hover:bg-[#b52a30] disabled:opacity-55 border border-[#ff8085]/40 text-white text-xs font-bold uppercase tracking-wider rounded-none transition-colors cursor-pointer touch-manipulation flex items-center justify-center gap-2"
+              >
+                {isResettingBase ? (
+                  <Loader2 size={15} className="animate-spin" />
+                ) : (
+                  <RotateCcw size={15} />
+                )}
+                <span>{isResettingBase ? "Resetando..." : "Confirmar Reset"}</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        <AnimatePresence initial={false}>
+          {baseResetFeedback && (
+            <motion.div
+              key={baseResetFeedback.text}
+              initial={{ opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.16, ease: CLINICAL_EASE }}
+              role="status"
+              className={`px-3 py-2.5 text-xs border flex items-center gap-2 ${
+                baseResetFeedback.type === "error"
+                  ? "bg-red-950/45 border-red-700/60 text-red-300"
+                  : "bg-emerald-950/40 border-emerald-600/50 text-emerald-300"
+              }`}
+            >
+              {baseResetFeedback.type === "error" ? (
+                <AlertTriangle size={14} className="shrink-0 text-red-400" />
+              ) : (
+                <CheckCircle2 size={14} className="shrink-0 text-emerald-400" />
+              )}
+              <span>{baseResetFeedback.text}</span>
             </motion.div>
           )}
         </AnimatePresence>

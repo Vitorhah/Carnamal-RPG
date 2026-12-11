@@ -1,5 +1,5 @@
 import React from "react";
-import { Plus, Pencil, Trash2, Lock } from "lucide-react";
+import { Plus, Pencil, Trash2 } from "lucide-react";
 import { PdiItem, formatPdiModifierChips } from "../utils/pdi";
 
 export interface PdiSectionProps {
@@ -143,22 +143,8 @@ export function PdiSection({
   return (
     <div id="pdi-section" className="section">
       {/* Header matching Variáveis de Status & Habilidades (Skills) */}
-      <div className="section-title flex items-center justify-between gap-2">
+      <div className="section-title flex-wrap">
         <span className="truncate">PDI — Poderes de Intenção</span>
-        <div className="ml-auto flex items-center gap-2 shrink-0">
-          <span className="text-[10px] font-mono tabular-nums text-[#a6a7b8]">
-            {activeCount}/{list.length}
-          </span>
-          {!canEdit && (
-            <span
-              className="inline-flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider text-[#8e8fa0]"
-              title="Apenas o Mestre pode criar ou editar PDIs"
-            >
-              <Lock size={10} />
-              <span>Edição: Mestre</span>
-            </span>
-          )}
-        </div>
       </div>
 
       {/* PDI List in Tributo ribbon design */}

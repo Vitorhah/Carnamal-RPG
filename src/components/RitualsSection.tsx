@@ -87,31 +87,6 @@ export const RitualsSection: React.FC<RitualsSectionProps> = React.memo(
     >
       <div className="section-title flex-wrap">
         <span>Rituais</span>
-        <div className="ml-auto flex items-center gap-2 shrink-0">
-          <span
-            data-testid="rituals-counter"
-            data-over-limit={!isUnlimited && capacity.isOverLimit ? "true" : "false"}
-            title={
-              isUnlimited
-                ? `Rituais armazenados (${capacity.count})`
-                : `Rituais armazenados / Limite (${limitFormulaHint})`
-            }
-            className={`inline-flex items-center gap-1.5 px-2 py-0.5 font-mono text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.14em] tabular-nums border rounded-none select-none ${
-              !isUnlimited && capacity.isOverLimit
-                ? "bg-amber-950/80 border-amber-500/80 text-amber-300"
-                : !isUnlimited && capacity.isAtLimit && capacity.limit > 0
-                  ? "bg-[#1a1014] border-[#52242c] text-[#f3c6cc]"
-                  : "bg-[#111118] border-[#262634] text-[#b4b5c2]"
-            }`}
-          >
-            {!isUnlimited && capacity.isOverLimit && <AlertTriangle size={11} />}
-            <span>
-              {isUnlimited
-                ? `${capacity.count}`
-                : `${capacity.count} / ${capacity.limit}`}
-            </span>
-          </span>
-        </div>
       </div>
 
       {!isUnlimited && capacity.isOverLimit && (

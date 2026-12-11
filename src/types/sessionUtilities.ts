@@ -80,3 +80,17 @@ export interface SessionUtilityActionResult {
   ok: boolean;
   error?: string;
 }
+
+export interface ConfettiBurstPayload {
+  id: string;
+  roomId: string;
+  triggeredBy: string;
+  creatureName: string;
+  triggeredAt: number;
+}
+
+export interface TriggerConfettiInput {
+  creatureName?: string;
+  localOnly?: boolean;
+}
+

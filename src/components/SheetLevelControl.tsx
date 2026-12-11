@@ -138,7 +138,7 @@ const SheetLevelControlBase: React.FC<SheetLevelControlProps> = ({
     };
   }, [isEditing, canEdit, draft, lv, variables, profile, onChangeLv]);
 
-  const accentLabelClass = isRlMode ? "text-purple-400/75" : "text-[#b52a30]/70";
+  const accentLabelClass = isRlMode ? "text-[#c084fc]" : "text-[#ef4444]";
   const canDecrement = lv > minRequiredLv;
 
   // Jogadores visualizam o LV em modo estritamente somente leitura (sem toque, sem input, sem cursor de edição)
@@ -146,10 +146,10 @@ const SheetLevelControlBase: React.FC<SheetLevelControlProps> = ({
     return (
       <div
         data-testid="sheet-lv-indicator"
-        className="pointer-events-none select-none cursor-default inline-flex items-baseline justify-center gap-1.5 font-mono text-[11px] sm:text-[12px] font-bold uppercase tracking-[0.2em] leading-none [text-shadow:0_1px_2px_rgba(0,0,0,0.85)]"
+        className="sheet-meta-text-outline pointer-events-none select-none cursor-default inline-flex items-baseline justify-center gap-1.5 font-mono text-[12px] sm:text-[13px] font-bold uppercase tracking-[0.2em] leading-none"
       >
         <span className={accentLabelClass}>LV</span>
-        <span className="text-[#dedede] tabular-nums">{lv}</span>
+        <span className="text-[#ffffff] tabular-nums">{lv}</span>
       </div>
     );
   }
@@ -163,12 +163,12 @@ const SheetLevelControlBase: React.FC<SheetLevelControlProps> = ({
           onClick={openEditor}
           title={`Editar nível (LV ${lv} · Limite de atributo: ${attrLimit})`}
           aria-label={`Nível ${lv}, limite máximo de atributos ${attrLimit}. Toque para editar.`}
-          className="group pointer-events-auto inline-flex items-baseline justify-center gap-1.5 px-1.5 py-1.5 -my-1.5 font-mono text-[11px] sm:text-[12px] font-bold uppercase tracking-[0.2em] leading-none [text-shadow:0_1px_2px_rgba(0,0,0,0.85)] bg-transparent border-none outline-none cursor-pointer touch-manipulation select-none transition-colors hover:text-white focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#b52a30]"
+          className="sheet-meta-text-outline group pointer-events-auto inline-flex items-baseline justify-center gap-1.5 px-1.5 py-1.5 -my-1.5 font-mono text-[12px] sm:text-[13px] font-bold uppercase tracking-[0.2em] leading-none bg-transparent border-none outline-none cursor-pointer touch-manipulation select-none transition-colors hover:text-white focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#b52a30]"
         >
           <span className={`${accentLabelClass} group-hover:opacity-100 transition-opacity`}>
             LV
           </span>
-          <span className="text-[#dedede] group-hover:text-white tabular-nums border-b border-transparent group-hover:border-[#b52a30]/60 transition-colors">
+          <span className="text-[#ffffff] group-hover:text-white tabular-nums border-b border-transparent group-hover:border-[#b52a30]/60 transition-colors">
             {lv}
           </span>
         </button>

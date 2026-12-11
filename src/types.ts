@@ -40,6 +40,8 @@ export interface RPGCharacter {
   ultimoSuspiro?: import("./utils/ultimoSuspiro").UltimoSuspiroState;
   pdis?: import("./utils/pdi").PdiItem[];
   rituals?: import("./utils/rituals").RitualItem[];
+  survival?: import("./types/survivalBars").SurvivalBarsState;
+  survivalInventory?: import("./types/survivalInventory").SurvivalInventoryState;
   initiativeRoll?: number;
 }
 

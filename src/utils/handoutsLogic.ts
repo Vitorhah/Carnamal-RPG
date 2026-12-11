@@ -40,7 +40,12 @@ export function isSystemRecordId(id: string | null | undefined): boolean {
     id.startsWith("CREATION_DOC_") ||
     id.startsWith("SESSION_PAUSE_") ||
     id.startsWith("SESSION_POLL_") ||
-    id.startsWith("SESSION_POLL_VOTE_")
+    id.startsWith("SESSION_POLL_VOTE_") ||
+    id.startsWith("DAY_CYCLE_") ||
+    id.startsWith("SURVIVAL_CATALOG_") ||
+    id.startsWith("SURVIVAL_CHEST_") ||
+    id.startsWith("BASE_ACCESS_") ||
+    id.startsWith("BASE_STATE_")
   );
 }
 

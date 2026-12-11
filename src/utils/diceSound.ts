@@ -76,7 +76,7 @@ export function getDiceAppVolume(): number {
   return diceAppVolume;
 }
 
-function getAudioContextConstructor(): (typeof AudioContext) | null {
+export function getSharedAudioContextConstructor(): (typeof AudioContext) | null {
   if (typeof window === "undefined") return null;
   return (
     window.AudioContext ||
@@ -86,14 +86,22 @@ function getAudioContextConstructor(): (typeof AudioContext) | null {
   );
 }
 
-function getOrCreateAudioContext(): AudioContext | null {
-  const Ctor = getAudioContextConstructor();
+export function getOrCreateSharedAudioContext(): AudioContext | null {
+  const Ctor = getSharedAudioContextConstructor();
   if (!Ctor) return null;
   if (!sharedAudioCtx || sharedAudioCtx.state === "closed") {
     sharedAudioCtx = new Ctor();
     sharedNoiseBuffer = null;
   }
   return sharedAudioCtx;
+}
+
+function getAudioContextConstructor(): (typeof AudioContext) | null {
+  return getSharedAudioContextConstructor();
+}
+
+function getOrCreateAudioContext(): AudioContext | null {
+  return getOrCreateSharedAudioContext();
 }
 
 function getNoiseBuffer(ctx: AudioContext): AudioBuffer {
