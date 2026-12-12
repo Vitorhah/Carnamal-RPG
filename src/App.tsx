@@ -1062,6 +1062,11 @@ export default function App() {
   const isSheetRlMode = isViewingExtraSheet
     ? Boolean(state?.hideDmSections)
     : isRlMode;
+  const isVirtualPlayerSheet = Boolean(
+    isViewingExtraSheet && state?.isVirtualPlayer,
+  );
+  const useSheetSmResource = isSheetRlMode || isVirtualPlayerSheet;
+  const sheetResourceLabel: "PE" | "SM" = useSheetSmResource ? "SM" : "PE";
 
   // Aplica classe .theme-rl no documento para alternar paleta para branco/prata e silenciar elementos paranormais
   useEffect(() => {
@@ -3869,20 +3874,43 @@ export default function App() {
       stripCreatureRichTextForPreview(skill.name || "") || "Habilidade";
 
     if (type === "test" && skill.cost > 0) {
-      if (state.pe.current >= skill.cost) {
-        setState((prev: any) => ({
-          ...prev,
-          pe: { ...prev.pe, current: prev.pe.current - skill.cost },
-        }));
-        addToHistory(`<i>Gastou ${skill.cost} PE com ${cleanSkillName}</i>`);
+      const resourceKey = useSheetSmResource ? "sm" : "pe";
+      const resourceLabel = sheetResourceLabel;
+      const currentResource = useSheetSmResource
+        ? state.sm.current
+        : state.pe.current;
+      if (currentResource >= skill.cost) {
+        setState((prev: any) => {
+          if (resourceKey === "sm") {
+            const baseSm = prev.sm || prev.san || defaultState.sm;
+            const nextSm = {
+              ...baseSm,
+              current: Math.max(0, (baseSm.current ?? 0) - skill.cost),
+            };
+            return {
+              ...prev,
+              sm: nextSm,
+              ...(prev.san ? { san: nextSm } : {}),
+            };
+          }
+          return {
+            ...prev,
+            pe: { ...prev.pe, current: Math.max(0, prev.pe.current - skill.cost) },
+          };
+        });
+        addToHistory(
+          `<i>Gastou ${skill.cost} ${resourceLabel} com ${cleanSkillName}</i>`,
+        );
       } else {
         setRollToast({
           id: Date.now(),
-          formula: `${cleanSkillName} · PE INSUFICIENTE`,
-          result: `${state.pe.current}/${skill.cost} PE`,
-          details: `Necessário ${skill.cost} PE para usar esta habilidade.`,
+          formula: `${cleanSkillName} · ${resourceLabel} INSUFICIENTE`,
+          result: `${currentResource}/${skill.cost} ${resourceLabel}`,
+          details: `Necessário ${skill.cost} ${resourceLabel} para usar esta habilidade.`,
         });
-        addToHistory('<span style="color: #ffaa00;">PE Insuficiente!</span>');
+        addToHistory(
+          `<span style="color: #ffaa00;">${resourceLabel} Insuficiente!</span>`,
+        );
         return false;
       }
     }
@@ -3990,7 +4018,6 @@ export default function App() {
       state.rituals,
       state.variables,
       state.profile,
-      { unlimited: isSheetRlMode },
     );
     if (!cap.canAdd) return;
     const newId = Date.now();
@@ -4000,7 +4027,6 @@ export default function App() {
         currentRituals,
         prev.variables,
         prev.profile,
-        { unlimited: isSheetRlMode },
       );
       if (!prevCap.canAdd) return prev;
       return {
@@ -4067,9 +4093,11 @@ export default function App() {
       stripCreatureRichTextForPreview(ritual.name || "") || "Ritual";
 
     if (ritual.cost > 0) {
-      const resourceKey = isSheetRlMode ? "sm" : "pe";
-      const resourceLabel = isSheetRlMode ? "SM" : "PE";
-      const currentResource = isSheetRlMode ? state.sm.current : state.pe.current;
+      const resourceKey = useSheetSmResource ? "sm" : "pe";
+      const resourceLabel = sheetResourceLabel;
+      const currentResource = useSheetSmResource
+        ? state.sm.current
+        : state.pe.current;
       if (currentResource >= ritual.cost) {
         setState((prev: any) => {
           const baseSm = prev.sm || prev.san || defaultState.sm;
@@ -6551,6 +6579,7 @@ GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
                 statusEffects={state.statusEffects}
                 ultimoSuspiro={state.ultimoSuspiro}
                 isSheetRlMode={isSheetRlMode}
+                useSmResource={isVirtualPlayerSheet}
                 isMaster={isMestreAuth}
                 canInteractUltimoSuspiro={
                   effectiveActiveFichaId === "main" || isMestreAuth
@@ -6868,7 +6897,10 @@ GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
                             />
                           </span>
                         </div>
-                        <div className="skill-cost">{skill.cost}PE</div>
+                        <div className="skill-cost">
+                          {skill.cost}
+                          {sheetResourceLabel}
+                        </div>
                       </div>
                       <div
                         style={{
@@ -6946,7 +6978,7 @@ GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
                       <input
                         type="number"
                         className="input-dark"
-                        placeholder="Custo PE"
+                        placeholder={`Custo ${sheetResourceLabel}`}
                         value={skill.cost}
                         onChange={(e) =>
                           updateSkill(skill.id, "cost", e.target.value)
@@ -7280,9 +7312,8 @@ GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
               state.rituals,
               state.variables,
               state.profile,
-              { unlimited: isSheetRlMode },
             )}
-            resourceLabel={isSheetRlMode ? "SM" : "PE"}
+            resourceLabel={sheetResourceLabel}
             activeRitualId={activeRitual}
             editingRitualId={editingRitual}
             onToggleRitual={toggleRitual}
@@ -8214,8 +8245,8 @@ GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
                       }}
                     >
                       {skillModalTested
-                        ? `REPETIR TESTE (-${modalSkill.cost || 0} PE)`
-                        : `ROLA TESTE (-${modalSkill.cost || 0} PE)`}
+                        ? `REPETIR TESTE (-${modalSkill.cost || 0} ${sheetResourceLabel})`
+                        : `ROLA TESTE (-${modalSkill.cost || 0} ${sheetResourceLabel})`}
                     </button>
                   )}
                   {modalSkill.damage?.trim() !== "" && (
@@ -8233,7 +8264,7 @@ GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
                         useSkill(modalSkill, "damage");
                       }}
                     >
-                      ROLA DANO (0 PE)
+                      ROLA DANO (0 {sheetResourceLabel})
                     </button>
                   )}
                 </div>
@@ -8255,7 +8286,7 @@ GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
                 ritual={modalRitual}
                 history={state.history}
                 lastOutcome={ritualModalOutcome}
-                resourceLabel={isSheetRlMode ? "SM" : "PE"}
+                resourceLabel={sheetResourceLabel}
                 onCastTest={(r) => castRitualTest(r)}
                 onRollDamage={(r) => castRitualDamage(r, true)}
                 onClose={() => {

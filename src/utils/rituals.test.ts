@@ -7,6 +7,7 @@ import {
   createDefaultRitual,
   evaluateRitualTestOutcome,
   extractIntAttribute,
+  extractSanAttribute,
   getRitualCapacityState,
   getRitualLimit,
   normalizeRitualLevel,
@@ -35,41 +36,55 @@ test("RITUAL_AFFILIATION_LIST includes all 9 official affiliations with expected
   assert.equal(RITUAL_TEST_FORMULA, "2d6+OCU");
 });
 
-test("getRitualLimit calculates INT × 1 normally and INT × 2 for Oculto", () => {
-  assert.equal(getRitualLimit({ INT: 2 }, "executivo"), 2);
-  assert.equal(getRitualLimit({ INT: 3 }, "pensativo"), 3);
-  assert.equal(getRitualLimit({ INT: 3 }, "oculto"), 6);
-  assert.equal(getRitualLimit({ INT: 5 }, "oculto"), 10);
-  assert.equal(getRitualLimit({ INT: 0 }, "oculto"), 0);
-  assert.equal(getRitualLimit({ int: 4 }, "oculto"), 8);
+test("getRitualLimit calculates SAN + Math.ceil(SAN / 2) (always rounding half up)", () => {
+  assert.equal(getRitualLimit({ SAN: 0 }, "executivo"), 0);
+  assert.equal(getRitualLimit({ SAN: 1 }, "executivo"), 2);
+  assert.equal(getRitualLimit({ SAN: 2 }, "pensativo"), 3);
+  assert.equal(getRitualLimit({ SAN: 3 }, "oculto"), 5);
+  assert.equal(getRitualLimit({ SAN: 4 }, "executivo"), 6);
+  assert.equal(getRitualLimit({ SAN: 4 }, "oculto"), 6);
+  assert.equal(getRitualLimit({ SAN: 5 }, "oculto"), 8);
+  assert.equal(getRitualLimit({ SAN: 6 }, "executivo"), 9);
+  assert.equal(getRitualLimit({ san: 4 }, "executivo"), 6);
+  assert.equal(getRitualLimit({ SAN: -2 }, "oculto"), 0);
+  assert.equal(extractSanAttribute({ SAN: -2 }), 0);
+  assert.equal(extractSanAttribute({ san: 3.8 }), 3);
   assert.equal(extractIntAttribute({ INT: -2 }), 0);
 });
 
-test("getRitualCapacityState blocks adding at/over limit without deleting existing rituals", () => {
+test("getRitualCapacityState blocks adding at/over SAN limit without deleting existing rituals", () => {
   const fourRituals = [1, 2, 3, 4].map((id) => createDefaultRitual(id));
 
-  // INT 3 + Oculto => limit 6, 4 stored => canAdd true
-  const underLimit = getRitualCapacityState(fourRituals, { INT: 3 }, "oculto");
+  // SAN 4 => 4 + ceil(4/2) = 6, 4 stored => canAdd true
+  const underLimit = getRitualCapacityState(fourRituals, { SAN: 4 }, "executivo");
+  assert.equal(underLimit.sanValue, 4);
+  assert.equal(underLimit.halfSan, 2);
   assert.equal(underLimit.count, 4);
   assert.equal(underLimit.limit, 6);
   assert.equal(underLimit.canAdd, true);
+  assert.equal(underLimit.isAtLimit, false);
   assert.equal(underLimit.isOverLimit, false);
 
-  // Switch away from Oculto (INT 3 => limit 3), 4 stored => over limit, cannot add, count preserved
-  const overAfterProfileSwitch = getRitualCapacityState(
+  // Drop SAN to 2 => 2 + ceil(2/2) = 3, 4 stored => over limit, cannot add, count preserved
+  const overAfterSanDrop = getRitualCapacityState(
     fourRituals,
-    { INT: 3 },
-    "executivo"
+    { SAN: 2 },
+    "oculto"
   );
-  assert.equal(overAfterProfileSwitch.count, 4);
-  assert.equal(overAfterProfileSwitch.limit, 3);
-  assert.equal(overAfterProfileSwitch.canAdd, false);
-  assert.equal(overAfterProfileSwitch.isOverLimit, true);
+  assert.equal(overAfterSanDrop.sanValue, 2);
+  assert.equal(overAfterSanDrop.halfSan, 1);
+  assert.equal(overAfterSanDrop.count, 4);
+  assert.equal(overAfterSanDrop.limit, 3);
+  assert.equal(overAfterSanDrop.canAdd, false);
+  assert.equal(overAfterSanDrop.isOverLimit, true);
 
-  // Lower INT to 2 while still Oculto => limit 4, 4 stored => at limit, cannot add
-  const atLimit = getRitualCapacityState(fourRituals, { INT: 2 }, "oculto");
-  assert.equal(atLimit.count, 4);
-  assert.equal(atLimit.limit, 4);
+  // SAN 3 => 3 + ceil(3/2) = 5, 5 stored => at limit, cannot add
+  const fiveRituals = [1, 2, 3, 4, 5].map((id) => createDefaultRitual(id));
+  const atLimit = getRitualCapacityState(fiveRituals, { SAN: 3 }, "oculto");
+  assert.equal(atLimit.sanValue, 3);
+  assert.equal(atLimit.halfSan, 2);
+  assert.equal(atLimit.count, 5);
+  assert.equal(atLimit.limit, 5);
   assert.equal(atLimit.canAdd, false);
   assert.equal(atLimit.isAtLimit, true);
   assert.equal(atLimit.isOverLimit, false);
@@ -120,20 +135,23 @@ test("normalizeRituals handles legacy undefined, clamps level 1..4, and deduplic
   assert.deepEqual(toggledOff, ["intencao"]);
 });
 
-test("getRitualCapacityState with unlimited option allows adding rituals on Carnamal sheets without INT", () => {
+test("getRitualCapacityState calculates SAN limit on Carnamal sheets and supports unlimited override", () => {
   const carnamalVars = { VIT: 2, SAN: 2, FS: "1d6", MT: "1d8" };
   const withoutUnlimited = getRitualCapacityState([], carnamalVars, "executivo");
-  assert.equal(withoutUnlimited.limit, 0);
-  assert.equal(withoutUnlimited.canAdd, false);
+  assert.equal(withoutUnlimited.sanValue, 2);
+  assert.equal(withoutUnlimited.halfSan, 1);
+  assert.equal(withoutUnlimited.limit, 3);
+  assert.equal(withoutUnlimited.canAdd, true);
 
-  const rituals = [1, 2, 3].map((id) => createDefaultRitual(id));
+  const rituals = [1, 2, 3, 4].map((id) => createDefaultRitual(id));
   const withUnlimited = getRitualCapacityState(rituals, carnamalVars, "executivo", {
     unlimited: true,
   });
-  assert.equal(withUnlimited.count, 3);
+  assert.equal(withUnlimited.count, 4);
   assert.equal(withUnlimited.canAdd, true);
   assert.equal(withUnlimited.isAtLimit, false);
   assert.equal(withUnlimited.isOverLimit, false);
   assert.equal(withUnlimited.unlimited, true);
 });
+
 

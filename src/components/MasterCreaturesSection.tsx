@@ -1160,10 +1160,12 @@ export const MasterCreaturesSection: React.FC<MasterCreaturesSectionProps> = ({
                               <Heart size={11} />
                               <span>HP {summary.hpMax}</span>
                             </span>
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#10131e] border border-[#243456] text-sky-300 font-bold">
-                              <Zap size={11} />
-                              <span>PE {summary.peMax}</span>
-                            </span>
+                            {!isVirtualPlayer && (
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#10131e] border border-[#243456] text-sky-300 font-bold">
+                                <Zap size={11} />
+                                <span>PE {summary.peMax}</span>
+                              </span>
+                            )}
                             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#161022] border border-violet-700/50 text-violet-200 font-bold">
                               <Shield size={11} />
                               <span>SM {summary.smMax}</span>

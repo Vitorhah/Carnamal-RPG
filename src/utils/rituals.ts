@@ -335,7 +335,7 @@ export function toggleRitualAffiliation(
 }
 
 export function extractIntAttribute(
-  variables?: Record<string, number> | null
+  variables?: Record<string, number | string> | null
 ): number {
   if (!variables || typeof variables !== "object") return 0;
   for (const [k, v] of Object.entries(variables)) {
@@ -347,24 +347,38 @@ export function extractIntAttribute(
   return 0;
 }
 
+export function extractSanAttribute(
+  variables?: Record<string, number | string> | null
+): number {
+  if (!variables || typeof variables !== "object") return 0;
+  for (const [k, v] of Object.entries(variables)) {
+    if (k.trim().toUpperCase() === "SAN") {
+      const parsed = Number(v);
+      return Number.isFinite(parsed) ? Math.max(0, Math.floor(parsed)) : 0;
+    }
+  }
+  return 0;
+}
+
 /**
- * Limite máximo de Rituais armazenáveis:
- * - Padrão: INT × 1
- * - Perfil Oculto: INT × 2
+ * Limite máximo de Rituais no Carnamal:
+ * SAN + metade de SAN arredondada sempre para cima (SAN + ceil(SAN / 2)).
+ * Ex.: SAN 4 -> 4 + 2 = 6; SAN 3 -> 3 + 2 = 5; SAN 1 -> 1 + 1 = 2.
  */
 export function getRitualLimit(
-  variables?: Record<string, number> | null,
-  profile?: CharacterProfileId | string | null
+  variables?: Record<string, number | string> | null,
+  _profile?: CharacterProfileId | string | null
 ): number {
-  const intValue = extractIntAttribute(variables);
-  const normalizedProfile = normalizeCharacterProfile(profile);
-  const multiplier = normalizedProfile === "oculto" ? 2 : 1;
-  return Math.max(0, intValue * multiplier);
+  const sanValue = extractSanAttribute(variables);
+  const halfSan = Math.ceil(sanValue / 2);
+  return Math.max(0, sanValue + halfSan);
 }
 
 export interface RitualCapacityState {
   count: number;
   limit: number;
+  sanValue: number;
+  halfSan: number;
   intValue: number;
   multiplier: 1 | 2;
   isOculto: boolean;
@@ -381,16 +395,20 @@ export function getRitualCapacityState(
   options?: { unlimited?: boolean }
 ): RitualCapacityState {
   const count = Array.isArray(rituals) ? rituals.length : 0;
-  const intValue = extractIntAttribute(variables as Record<string, number> | null | undefined);
+  const sanValue = extractSanAttribute(variables);
+  const halfSan = Math.ceil(sanValue / 2);
+  const intValue = extractIntAttribute(variables);
   const normalizedProfile = normalizeCharacterProfile(profile);
   const isOculto = normalizedProfile === "oculto";
   const multiplier: 1 | 2 = isOculto ? 2 : 1;
-  const limit = Math.max(0, intValue * multiplier);
+  const limit = Math.max(0, sanValue + halfSan);
   const unlimited = Boolean(options?.unlimited);
   if (unlimited) {
     return {
       count,
       limit,
+      sanValue,
+      halfSan,
       intValue,
       multiplier,
       isOculto,
@@ -403,6 +421,8 @@ export function getRitualCapacityState(
   return {
     count,
     limit,
+    sanValue,
+    halfSan,
     intValue,
     multiplier,
     isOculto,

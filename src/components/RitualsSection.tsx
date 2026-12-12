@@ -75,10 +75,8 @@ export const RitualsSection: React.FC<RitualsSectionProps> = React.memo(
   }) {
   const isUnlimited = Boolean(capacity.unlimited);
   const limitFormulaHint = isUnlimited
-    ? "Sem limite de INT neste modo"
-    : capacity.isOculto
-      ? `Perfil Oculto ativo: INT (${capacity.intValue}) × 2 = ${capacity.limit}`
-      : `Padrão: INT (${capacity.intValue}) × 1 = ${capacity.limit}`;
+    ? "Sem limite de SAN neste modo"
+    : `SAN (${capacity.sanValue}) + ${capacity.halfSan} = ${capacity.limit}`;
 
   return (
     <div
@@ -87,6 +85,21 @@ export const RitualsSection: React.FC<RitualsSectionProps> = React.memo(
     >
       <div className="section-title flex-wrap">
         <span>Rituais</span>
+        {!isUnlimited && (
+          <span
+            data-testid="rituals-capacity-counter"
+            title={`Limite de rituais: ${limitFormulaHint} (SAN + metade arredondada para cima)`}
+            className={`ml-auto text-[11px] font-mono font-bold tabular-nums px-2 py-0.5 border rounded-none ${
+              capacity.isOverLimit
+                ? "bg-amber-950/75 border-amber-500/75 text-amber-300"
+                : capacity.isAtLimit
+                  ? "bg-[#1a0b0e] border-[#8f171c]/70 text-[#ff9aa0]"
+                  : "bg-[#12121a] border-[#262634] text-[#b4b5c2]"
+            }`}
+          >
+            {capacity.count}/{capacity.limit}
+          </span>
+        )}
       </div>
 
       {!isUnlimited && capacity.isOverLimit && (
@@ -97,7 +110,7 @@ export const RitualsSection: React.FC<RitualsSectionProps> = React.memo(
           <AlertTriangle size={14} className="text-amber-400 shrink-0 mt-0.5" />
           <span>
             Rituais acima do limite atual ({capacity.count}/{capacity.limit} ·{" "}
-            {capacity.isOculto ? "INT × 2" : "INT × 1"}). Os rituais existentes
+            SAN {capacity.sanValue} + {capacity.halfSan}). Os rituais existentes
             foram mantidos, mas novos rituais estão bloqueados até voltar ao
             limite.
           </span>

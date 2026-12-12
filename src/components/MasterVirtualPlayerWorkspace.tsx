@@ -894,11 +894,21 @@ export const MasterVirtualPlayerWorkspace: React.FC<
     (skill: MasterLibrarySkillData) => {
       const cost = Math.max(0, Number(skill.cost) || 0);
       if (cost > 0) {
+        if (sheet.sm.current < cost) {
+          setSystemFeedback({
+            type: "err",
+            text: `SM insuficiente (${sheet.sm.current}/${cost} SM) para usar ${skill.name || "Skill"}.`,
+          });
+          appendHistory(
+            `<span style="color:#ffaa00;">SM Insuficiente para <b>${sanitizeRollHistoryHtml(skill.name || "Skill")}</b> (${sheet.sm.current}/${cost} SM).</span>`,
+          );
+          return;
+        }
         commitSheet((prev) => ({
           ...prev,
-          pe: {
-            ...prev.pe,
-            current: Math.max(0, prev.pe.current - cost),
+          sm: {
+            ...prev.sm,
+            current: Math.max(0, prev.sm.current - cost),
           },
         }));
       }
@@ -908,11 +918,11 @@ export const MasterVirtualPlayerWorkspace: React.FC<
         useSkillRoll(skill, "damage");
       } else {
         appendHistory(
-          `<span style="color:#f87171;"><b>${sanitizeRollHistoryHtml(skill.name || "Skill")}</b> utilizada${cost > 0 ? ` (-${cost} PE)` : ""}.</span>`,
+          `<span style="color:#f87171;"><b>${sanitizeRollHistoryHtml(skill.name || "Skill")}</b> utilizada${cost > 0 ? ` (-${cost} SM)` : ""}.</span>`,
         );
       }
     },
-    [commitSheet, useSkillRoll, appendHistory],
+    [sheet.sm.current, commitSheet, useSkillRoll, appendHistory],
   );
 
   // --- Tributo ---
@@ -928,16 +938,30 @@ export const MasterVirtualPlayerWorkspace: React.FC<
 
   // --- Rituais ---
   const addRitual = useCallback(() => {
+    const cap = getRitualCapacityState(
+      sheet.rituals,
+      sheet.variables,
+      sheet.profile,
+    );
+    if (!cap.canAdd) return;
     const newRitual = createDefaultRitual(
       Date.now() + Math.floor(Math.random() * 1000),
     );
-    commitSheet((prev) => ({
-      ...prev,
-      rituals: [...prev.rituals, newRitual],
-    }));
+    commitSheet((prev) => {
+      const prevCap = getRitualCapacityState(
+        prev.rituals,
+        prev.variables,
+        prev.profile,
+      );
+      if (!prevCap.canAdd) return prev;
+      return {
+        ...prev,
+        rituals: [...prev.rituals, newRitual],
+      };
+    });
     setActiveRitualId(newRitual.id);
     setEditingRitualId(newRitual.id);
-  }, [commitSheet]);
+  }, [sheet.rituals, sheet.variables, sheet.profile, commitSheet]);
 
   const updateRitual = useCallback(
     (id: number, field: keyof RitualItem, value: any) => {
@@ -967,6 +991,16 @@ export const MasterVirtualPlayerWorkspace: React.FC<
   const castRitualTest = useCallback(
     (ritual: RitualItem) => {
       const cost = Math.max(0, Number(ritual.cost) || 0);
+      if (cost > 0 && sheet.sm.current < cost) {
+        setSystemFeedback({
+          type: "err",
+          text: `SM insuficiente (${sheet.sm.current}/${cost} SM) para conjurar ${ritual.name || "Ritual"}.`,
+        });
+        appendHistory(
+          `<span style="color:#ffaa00;">SM Insuficiente para ritual <b>${sanitizeRollHistoryHtml(ritual.name || "Ritual")}</b> (${sheet.sm.current}/${cost} SM).</span>`,
+        );
+        return;
+      }
       const evaluated = executeRoll(
         RITUAL_TEST_FORMULA,
         `Ritual: ${ritual.name || "Sem Nome"} (Teste)`,
@@ -980,11 +1014,11 @@ export const MasterVirtualPlayerWorkspace: React.FC<
       if (cost > 0) {
         commitSheet((prev) => ({
           ...prev,
-          pe: { ...prev.pe, current: Math.max(0, prev.pe.current - cost) },
+          sm: { ...prev.sm, current: Math.max(0, prev.sm.current - cost) },
         }));
       }
     },
-    [executeRoll, commitSheet],
+    [sheet.sm.current, executeRoll, commitSheet, appendHistory],
   );
 
   const castRitualDamage = useCallback(
@@ -1528,6 +1562,7 @@ export const MasterVirtualPlayerWorkspace: React.FC<
               statusEffects={sheet.statusEffects}
               ultimoSuspiro={sheet.ultimoSuspiro}
               isSheetRlMode={false}
+              useSmResource={true}
               isMaster={true}
               canInteractUltimoSuspiro={true}
               brandingHeaderTitle={brandingHeaderTitle}
@@ -1822,7 +1857,7 @@ export const MasterVirtualPlayerWorkspace: React.FC<
                               />
                             </span>
                           </div>
-                          <div className="skill-cost">{skill.cost}PE</div>
+                          <div className="skill-cost">{skill.cost}SM</div>
                         </div>
                         <div className="mt-1 ml-9">
                           <CreatureRichText
@@ -1883,7 +1918,7 @@ export const MasterVirtualPlayerWorkspace: React.FC<
                           <input
                             type="number"
                             className="input-dark"
-                            placeholder="Custo PE"
+                            placeholder="Custo SM"
                             value={skill.cost}
                             onChange={(e) =>
                               updateSkill(skill.id, "cost", e.target.value)
@@ -2078,9 +2113,8 @@ export const MasterVirtualPlayerWorkspace: React.FC<
               sheet.rituals,
               sheet.variables,
               sheet.profile,
-              { unlimited: false },
             )}
-            resourceLabel="PE"
+            resourceLabel="SM"
             activeRitualId={activeRitualId}
             editingRitualId={editingRitualId}
             onToggleRitual={(id) =>
@@ -2246,7 +2280,7 @@ export const MasterVirtualPlayerWorkspace: React.FC<
           ritual={activeUseRitual}
           history={sheet.history}
           lastOutcome={lastRitualOutcome}
-          resourceLabel="PE"
+          resourceLabel="SM"
           onCastTest={castRitualTest}
           onRollDamage={castRitualDamage}
           onClose={() => setUseRitualModalId(null)}

@@ -33,6 +33,8 @@ export interface SheetHudProps {
   statusEffects: StatusEffect[];
   ultimoSuspiro: UltimoSuspiroState;
   isSheetRlMode: boolean;
+  /** Quando true, exibe SM (Sanidade Mental) no lugar de PE no HUD sem ativar o modo Real L. */
+  useSmResource?: boolean;
   isMaster: boolean;
   canInteractUltimoSuspiro: boolean;
   brandingHeaderTitle: string;
@@ -491,6 +493,7 @@ const SheetHudBase: React.FC<SheetHudProps> = ({
   statusEffects,
   ultimoSuspiro,
   isSheetRlMode,
+  useSmResource = false,
   isMaster,
   canInteractUltimoSuspiro,
   brandingHeaderTitle,
@@ -515,6 +518,7 @@ const SheetHudBase: React.FC<SheetHudProps> = ({
     [statusEffects],
   );
   const isDead = ultimoSuspiro.status === "dead";
+  const showSmResource = Boolean(isSheetRlMode || useSmResource);
 
   return (
     <div className="hud-container relative pointer-events-auto">
@@ -545,7 +549,7 @@ const SheetHudBase: React.FC<SheetHudProps> = ({
         />
         <HudHpReadout hpCurrent={hpCurrent} hpMax={hpMax} isDead={isDead} />
         <HudResourceReadout
-          isRlMode={isSheetRlMode}
+          isRlMode={showSmResource}
           peCurrent={peCurrent}
           peMax={peMax}
           smCurrent={smCurrent}
@@ -570,7 +574,7 @@ const SheetHudBase: React.FC<SheetHudProps> = ({
         />
 
         <HudSecondaryResourceBar
-          isRlMode={isSheetRlMode}
+          isRlMode={showSmResource}
           peCurrent={peCurrent}
           peMax={peMax}
           smCurrent={smCurrent}
@@ -601,6 +605,7 @@ const areSheetHudPropsEqual = (
   prev.profile === next.profile &&
   prev.variables === next.variables &&
   prev.isSheetRlMode === next.isSheetRlMode &&
+  Boolean(prev.useSmResource) === Boolean(next.useSmResource) &&
   prev.isMaster === next.isMaster &&
   prev.canInteractUltimoSuspiro === next.canInteractUltimoSuspiro &&
   prev.brandingHeaderTitle === next.brandingHeaderTitle &&
