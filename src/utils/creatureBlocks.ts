@@ -492,6 +492,9 @@ export function normalizeCreatureSheetBlocks(raw: unknown): CreatureSheetBlock[]
  * e migra de forma segura e não-destrutiva para a versão 2.
  */
 export function needsLegacySheetBlockMigration(creature: CreatureRecord): boolean {
+  if (creature.creatureKind === "virtual_player" || creature.sheetVersion === 3) {
+    return false;
+  }
   return (
     !Array.isArray(creature.sheetBlocks) ||
     creature.sheetBlocks.length === 0 ||
@@ -503,6 +506,9 @@ export function migrateLegacyCreatureToBlocks(creature: CreatureRecord): {
   creature: CreatureRecord;
   migrated: boolean;
 } {
+  if (creature.creatureKind === "virtual_player" || creature.sheetVersion === 3) {
+    return { creature, migrated: false };
+  }
   const existingBlocks = normalizeCreatureSheetBlocks(creature.sheetBlocks);
   if (
     existingBlocks.length > 0 &&

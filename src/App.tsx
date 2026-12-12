@@ -6452,9 +6452,18 @@ GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
           {currentPage === "ficha_extra" && activeFichaId !== "main" && (
             <div className="w-full bg-[#0d0d13]/95 border border-[#262634] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 font-mono">
               <div className="flex flex-wrap items-center gap-2 min-w-0">
-                <span className="text-[10px] uppercase tracking-widest px-1.5 py-0.5 bg-blue-950/50 text-blue-300 border border-blue-500/40 shrink-0">
-                  Ficha Extra
-                </span>
+                {state.isVirtualPlayer ? (
+                  <span
+                    data-testid="extra-sheet-virtual-player-badge"
+                    className="text-[10px] uppercase tracking-widest px-1.5 py-0.5 bg-[#240a0e] text-[#ff9aa0] border border-[#b52a30]/75 font-bold shrink-0"
+                  >
+                    Player Virtual · Carnamal
+                  </span>
+                ) : (
+                  <span className="text-[10px] uppercase tracking-widest px-1.5 py-0.5 bg-blue-950/50 text-blue-300 border border-blue-500/40 shrink-0">
+                    Ficha Extra
+                  </span>
+                )}
                 <span
                   data-testid="extra-sheet-mode-badge"
                   className={`text-[10px] uppercase tracking-widest px-1.5 py-0.5 border shrink-0 ${
@@ -8042,6 +8051,7 @@ GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
                   onDeleteSurvivalCatalogItem={survivalChestSync.deleteCatalogItem}
                   onResetSurvivalCatalog={survivalChestSync.resetCatalogToDefaults}
                   onSendSurvivalChest={survivalChestSync.sendChestToPlayers}
+                  tabletopBranding={effectiveTabletopBranding}
                 />
               </div>
             )}

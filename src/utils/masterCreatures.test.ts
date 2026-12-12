@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  VIRTUAL_PLAYER_SHEET_VERSION,
   addExclusiveSkillToCreature,
   buildCreatureFromLegacyExtra,
   buildInvokedSessionSheetFromCreature,
@@ -10,6 +11,7 @@ import {
   createCreatureFolderEntry,
   createDefaultCreatureSkillData,
   createNewCreatureDraft,
+  createNewVirtualPlayerDraft,
   deleteCreatureFolderEntry,
   detachLinkedSkillToExclusive,
   filterCreatureSummaries,
@@ -17,14 +19,18 @@ import {
   getCreatureFolderBreadcrumb,
   getCreatureFolderPathLabel,
   getCreatureFolderStats,
+  isVirtualPlayerCreature,
   linkLibrarySkillToCreature,
   normalizeCreatureRecord,
   removeSkillFromCreature,
   renameCreatureFolderEntry,
   resolveCreatureSkills,
+  serializeVirtualPlayerSheetForBlocks,
+  syncCreatureRecordFromVirtualPlayerSheet,
   toCreatureSummary,
   updateExclusiveCreatureSkill,
 } from "./masterCreatures";
+import { migrateLegacyCreatureToBlocks } from "./creatureBlocks";
 import { isSystemRecordId } from "./handoutsLogic";
 import type { MasterLibrarySkillItem } from "../types/masterLibrary";
 
@@ -357,5 +363,115 @@ test("Creatures default to DM mode (hideDmSections: false) and persist/propagate
   );
   assert.equal(playerStyleInvoked.hideDmSections, true);
 });
+
+test("Virtual Player (Carnamal 1:1) preserves Carnamal attributes, round-trips through Supabase JSONB sheet_blocks, skips block migration, and invokes 1:1", () => {
+  const draft = createNewVirtualPlayerDraft("m1", "fld_vp", {
+    name: "Agente Helena",
+    lv: 2,
+    profile: "oculto",
+    variables: { VIT: 3, SAN: 4, OCU: 5, FS: "1d8", MT: "1d10" },
+    notes: "Investigadora infiltrada no Carnamal.",
+    tributo: {
+      name: "Eco da Membrana",
+      desc: "Sussurros revelam fendas.",
+      passivo: "+1 em testes de percepção paranormal",
+      ativo: "Gasta 2 PE para sentir entidades",
+    },
+    tags: ["está na base"],
+    isInBase: true,
+    skills: [
+      createDefaultCreatureSkillData({
+        id: 77,
+        name: "Tiro Preciso",
+        cost: 2,
+        test: "FS+2",
+        damage: "2d6",
+      }),
+    ],
+  });
+
+  assert.equal(draft.creatureKind, "virtual_player");
+  assert.equal(draft.sheetVersion, VIRTUAL_PLAYER_SHEET_VERSION);
+  assert.equal(isVirtualPlayerCreature(draft), true);
+  assert.equal(draft.virtualPlayerSheet?.variables.FS, "1d8");
+  assert.equal(draft.virtualPlayerSheet?.variables.MT, "1d10");
+  assert.equal(draft.hpMax, 38); // 20 + 3*6
+  assert.equal(draft.smMax, 46); // 30 + 4*4
+
+  // Summary keeps creatureKind = "virtual_player"
+  const summary = toCreatureSummary(draft);
+  assert.equal(summary.creatureKind, "virtual_player");
+  assert.equal(isVirtualPlayerCreature(summary), true);
+  assert.equal(summary.name, "Agente Helena");
+  assert.equal(summary.skillsCount, 1);
+
+  // Supabase JSONB envelope round-trip via sheet_blocks + sheet_version = 3
+  const serializedBlocks = serializeVirtualPlayerSheetForBlocks(
+    draft.virtualPlayerSheet!,
+  );
+  const reloaded = normalizeCreatureRecord(
+    {
+      id: draft.id,
+      master_id: "m1",
+      name: draft.name,
+      folder_id: "fld_vp",
+      description: draft.description,
+      lv: draft.lv,
+      hp_max: draft.hpMax,
+      pe_max: draft.peMax,
+      sm_max: draft.smMax,
+      skills_count: draft.skillsCount,
+      sheet_version: VIRTUAL_PLAYER_SHEET_VERSION,
+      sheet_blocks: serializedBlocks,
+      created_at: new Date(draft.createdAt).toISOString(),
+      updated_at: new Date(draft.updatedAt).toISOString(),
+    },
+    "m1",
+  );
+  assert.ok(reloaded);
+  assert.equal(reloaded.creatureKind, "virtual_player");
+  assert.equal(reloaded.sheetVersion, VIRTUAL_PLAYER_SHEET_VERSION);
+  assert.equal(reloaded.virtualPlayerSheet?.variables.FS, "1d8");
+  assert.equal(reloaded.virtualPlayerSheet?.variables.MT, "1d10");
+  assert.equal(reloaded.virtualPlayerSheet?.profile, "oculto");
+  assert.equal(reloaded.virtualPlayerSheet?.tributo.name, "Eco da Membrana");
+  assert.equal(reloaded.virtualPlayerSheet?.isInBase, true);
+
+  // Legacy block migration MUST skip virtual players
+  const migrationResult = migrateLegacyCreatureToBlocks(reloaded);
+  assert.equal(migrationResult.migrated, false);
+  assert.equal(migrationResult.creature.creatureKind, "virtual_player");
+
+  // Sync after mutating Virtual Player sheet updates top-level summary mirrors
+  const updatedRecord = syncCreatureRecordFromVirtualPlayerSheet(reloaded, {
+    ...reloaded.virtualPlayerSheet!,
+    name: "Agente Helena (Ferida)",
+    hp: { current: 12, max: 38 },
+  });
+  assert.equal(updatedRecord.name, "Agente Helena (Ferida)");
+  assert.equal(updatedRecord.virtualPlayerSheet?.hp.current, 12);
+
+  // Invoking to session produces a 1:1 Carnamal player sheet with isVirtualPlayer: true
+  const invoked = buildInvokedSessionSheetFromCreature(
+    updatedRecord,
+    [],
+    ["Outro Jogador"],
+  );
+  assert.equal(invoked.isVirtualPlayer, true);
+  assert.equal(invoked.synchronized, true);
+  assert.equal(invoked.name, "Agente Helena (Ferida)");
+  assert.equal(invoked.variables.FS, "1d8");
+  assert.equal(invoked.variables.MT, "1d10");
+  assert.equal(invoked.variables.VIT, 3);
+  assert.equal(invoked.hp.current, 12);
+  assert.equal(invoked.hp.max, 38);
+  assert.equal(invoked.profile, "oculto");
+  assert.equal(invoked.tributo.name, "Eco da Membrana");
+  assert.equal(invoked.isInBase, true);
+  assert.deepEqual(invoked.tags, ["está na base"]);
+  assert.equal(invoked.skills.length, 1);
+  assert.equal(invoked.skills[0].name, "Tiro Preciso");
+});
+
 
 

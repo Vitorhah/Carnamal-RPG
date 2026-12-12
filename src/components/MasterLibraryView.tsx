@@ -138,6 +138,12 @@ export interface MasterLibraryViewProps {
     targetPlayerIds: string[];
     localTestPreview?: boolean;
   }) => Promise<ChestActionResult>;
+  tabletopBranding?: {
+    headerTitle: string;
+    secondaryLogo: string;
+    campaignIcon?: string;
+    seasonSubtitle?: string;
+  };
 }
 
 const ALL_TYPES: readonly MasterLibraryItemType[] = [
@@ -192,6 +198,7 @@ export const MasterLibraryView: React.FC<MasterLibraryViewProps> = ({
   onDeleteSurvivalCatalogItem,
   onResetSurvivalCatalog,
   onSendSurvivalChest,
+  tabletopBranding,
 }) => {
   const [activeSection, setActiveSection] = useState<
     "arquivos" | "criaturas" | "anotacoes" | "afiliacoes" | "itens"
@@ -723,6 +730,8 @@ export const MasterLibraryView: React.FC<MasterLibraryViewProps> = ({
           extraFichas={extraFichas}
           defaultState={defaultState}
           currentGlobalMode={currentGlobalMode}
+          survivalCatalogItems={survivalCatalogItems}
+          tabletopBranding={tabletopBranding}
           onInvokeCreatureSheets={
             onInvokeCreatureSheets ||
             (async () => ({

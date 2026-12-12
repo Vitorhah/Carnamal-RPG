@@ -1,10 +1,60 @@
 import type { MasterLibrarySkillData } from "./masterLibrary";
 import type { RitualAffiliationId, RitualItem } from "../utils/rituals";
 import type { PdiItem } from "../utils/pdi";
+import type { CharacterProfileId } from "../utils/profiles";
+import type { StatusEffect } from "../utils/statusEffects";
+import type { CustomRollFormula } from "../utils/diceFormula";
+import type { UltimoSuspiroState } from "../utils/ultimoSuspiro";
+import type { SurvivalBarsState } from "./survivalBars";
+import type { SurvivalInventoryState } from "./survivalInventory";
 
 export type CreatureAttributeKey = "VIT" | "AGL" | "FOR" | "OCU" | "INT" | "SAN";
 
 export type CreatureVariables = Record<CreatureAttributeKey, number>;
+
+/**
+ * Tipo de ficha armazenada na Biblioteca de Criaturas do Mestre:
+ * - "creature": ficha modular em blocos do Bestiário (padrão).
+ * - "virtual_player": ficha 1:1 adaptada dos jogadores do Carnamal.
+ */
+export type CreatureKind = "creature" | "virtual_player";
+
+export interface VirtualPlayerTributo {
+  name: string;
+  desc: string;
+  passivo: string;
+  ativo: string;
+}
+
+/**
+ * Estrutura 1:1 da ficha de jogador do Carnamal (espelha `defaultState` de App.tsx).
+ */
+export interface VirtualPlayerSheetData {
+  name: string;
+  hp: { current: number; max: number };
+  pe: { current: number; max: number };
+  sm: { current: number; max: number };
+  ep: number;
+  lv: number;
+  autoMaxStats: boolean;
+  /** Variáveis oficiais do Carnamal (VIT, SAN, OCU, FS, MT) + variáveis customizadas. */
+  variables: Record<string, number | string>;
+  skills: MasterLibrarySkillData[];
+  tributo: VirtualPlayerTributo;
+  rituals: RitualItem[];
+  pdis: PdiItem[];
+  statusEffects: StatusEffect[];
+  customFormulas: CustomRollFormula[];
+  ultimoSuspiro: UltimoSuspiroState;
+  survival: SurvivalBarsState;
+  survivalInventory: SurvivalInventoryState;
+  profile: CharacterProfileId;
+  tags: string[];
+  isInBase: boolean;
+  notes: string;
+  history: string[];
+  hideDmSections: boolean;
+}
 
 export interface CreatureFolder {
   id: string;
@@ -137,6 +187,8 @@ export interface CreatureSheetBlock {
 export interface CreatureSummary {
   id: string;
   masterId: string;
+  /** Tipo de ficha: "creature" (padrão) ou "virtual_player" (Player Virtual Carnamal 1:1). */
+  creatureKind?: CreatureKind;
   name: string;
   folderId: string | null;
   description: string;
@@ -165,9 +217,11 @@ export interface CreatureRecord extends CreatureSummary {
   modes: CreatureModeItem[];
   /** Composição modular de blocos da ficha dinâmica. */
   sheetBlocks: CreatureSheetBlock[];
-  /** Versão da estrutura visual (1 = legado fixo, 2 = blocos dinâmicos). */
+  /** Versão da estrutura visual (1 = legado fixo, 2 = blocos dinâmicos, 3 = Player Virtual Carnamal 1:1). */
   sheetVersion: number;
   /** Quando true, oculta seções exclusivas do modo DM (PE, Skills, Tributo, Perfil) para se assemelhar à ficha de um player. Padrão: false (sempre modo DM). */
   hideDmSections?: boolean;
+  /** Ficha completa 1:1 do jogador Carnamal quando creatureKind === "virtual_player". */
+  virtualPlayerSheet?: VirtualPlayerSheetData | null;
   createdAt: number;
 }

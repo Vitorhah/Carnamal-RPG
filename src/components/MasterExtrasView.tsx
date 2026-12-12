@@ -253,12 +253,22 @@ export function MasterExtrasView({
                   {/* Topo do Card */}
                   <div className="flex justify-between items-start mb-3 gap-2">
                     <div className="flex-1 min-w-0">
-                      {ficha.synchronized && (
-                        <span className="inline-flex items-center gap-1.5 text-[10px] text-[var(--op-red-bright)] font-bold uppercase tracking-wider mb-1">
-                          <span className="w-1.5 h-1.5 bg-[var(--op-red-bright)] rounded-full" />
-                          Sincronizado
-                        </span>
-                      )}
+                      <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                        {ficha.isVirtualPlayer && (
+                          <span
+                            data-testid={`extra-card-vp-badge-${ficha.id}`}
+                            className="inline-flex items-center px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider bg-[#240a0e] border border-[#b52a30]/75 text-[#ff9aa0]"
+                          >
+                            Player Virtual
+                          </span>
+                        )}
+                        {ficha.synchronized && (
+                          <span className="inline-flex items-center gap-1.5 text-[10px] text-[var(--op-red-bright)] font-bold uppercase tracking-wider">
+                            <span className="w-1.5 h-1.5 bg-[var(--op-red-bright)] rounded-full" />
+                            Sincronizado
+                          </span>
+                        )}
+                      </div>
 
                       <input
                         type="text"

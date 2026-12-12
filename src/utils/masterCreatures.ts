@@ -2,20 +2,45 @@ import type {
   CatalogRitualOption,
   CreatureAttributeKey,
   CreatureFolder,
+  CreatureKind,
   CreatureRecord,
   CreatureSkillEntry,
   CreatureSummary,
   CreatureVariables,
   ResolvedCreatureSkill,
+  VirtualPlayerSheetData,
+  VirtualPlayerTributo,
 } from "../types/masterCreatures";
 import type {
   MasterLibraryItem,
   MasterLibrarySkillData,
   MasterLibrarySkillItem,
 } from "../types/masterLibrary";
-import { DEFAULT_CHARACTER_PROFILE } from "./profiles";
+import {
+  DEFAULT_CHARACTER_PROFILE,
+  isCharacterProfileId,
+  normalizeCharacterProfile,
+} from "./profiles";
 import { normalizeLevel } from "./levelSystem";
-import { normalizeRitualAffiliations } from "./rituals";
+import { normalizeEpValue } from "./epLogic";
+import { normalizeRitualAffiliations, normalizeRituals } from "./rituals";
+import { normalizePdis } from "./pdi";
+import { normalizeCustomFormulas } from "./diceFormula";
+import {
+  createDefaultUltimoSuspiroState,
+  normalizeUltimoSuspiroState,
+} from "./ultimoSuspiro";
+import {
+  createDefaultSurvivalBarsState,
+  normalizeSurvivalBarsState,
+} from "./survivalBars";
+import {
+  createDefaultSurvivalInventoryState,
+  normalizeSurvivalInventoryState,
+} from "./survivalInventory";
+import { sanitizeCarnamalVariables } from "./statusVariables";
+import { hasBaseTag } from "./baseAccess";
+import type { StatusEffect } from "./statusEffects";
 import { stripCreatureRichTextForPreview } from "./creatureRichText";
 import {
   CURRENT_CREATURE_SHEET_VERSION,
@@ -32,6 +57,9 @@ export const CREATURE_RECORD_PREFIX = "CREATURE_";
 export const CREATURE_FOLDERS_RECORD_PREFIX = "CREATURE_FOLDERS_";
 export const CREATURES_LOCAL_CACHE_PREFIX = "demologia_master_creatures_v1_";
 export const CREATURES_MIGRATION_FLAG_PREFIX = "demologia_creatures_legacy_migrated_v1_";
+export const VIRTUAL_PLAYER_SHEET_VERSION = 3 as const;
+export const VIRTUAL_PLAYER_STORAGE_BLOCK_ID = "__virtual_player_sheet_v1__" as const;
+export const VIRTUAL_PLAYER_STORAGE_BLOCK_TYPE = "virtual_player_sheet" as const;
 
 export const CREATURE_ATTRIBUTE_ORDER: readonly CreatureAttributeKey[] = [
   "VIT",
@@ -123,6 +151,262 @@ export function calculateCreatureStats(
   const peMax = Math.max(0, 5 + normalized.AGL * 3 + normalized.SAN * 2);
   const smMax = Math.max(1, 30 + normalized.SAN * 4);
   return { hpMax, peMax, smMax };
+}
+
+/**
+ * Calcula HP/PE/SM máximos usando a mesma fórmula de App.tsx (`calculateMaxStats`)
+ * para fichas 1:1 do Carnamal (VIT, SAN, OCU, FS, MT).
+ */
+export function calculateVirtualPlayerMaxStats(
+  variables: Record<string, unknown> = {},
+): { hpMax: number; peMax: number; smMax: number } {
+  const findVal = (target: string): number => {
+    const entry = Object.entries(variables || {}).find(
+      ([k]) => k.trim().toUpperCase() === target,
+    );
+    const val = entry ? Number(entry[1]) : 0;
+    return Number.isFinite(val) ? val : 0;
+  };
+  const vit = findVal("VIT");
+  const agl = findVal("AGL");
+  const san = findVal("SAN");
+  return {
+    hpMax: Math.max(1, 20 + vit * 6),
+    peMax: Math.max(0, 5 + agl * 3 + san * 2),
+    smMax: Math.max(1, 30 + san * 4),
+  };
+}
+
+function normalizeVirtualPlayerStatusEffects(raw: unknown): StatusEffect[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: StatusEffect[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const obj = item as Record<string, unknown>;
+    const label = typeof obj.label === "string" ? obj.label.trim().slice(0, 48) : "";
+    if (!label) continue;
+    const id =
+      typeof obj.id === "string" && obj.id.trim()
+        ? obj.id.trim().slice(0, 64)
+        : `st_${out.length}_${Date.now().toString(36)}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push({
+      id,
+      label,
+      color: typeof obj.color === "string" && obj.color.trim() ? obj.color.trim() : "amber",
+      ...(typeof obj.note === "string" && obj.note.trim()
+        ? { note: obj.note.trim().slice(0, 200) }
+        : {}),
+    });
+  }
+  return out;
+}
+
+function normalizeVirtualPlayerTributo(raw: unknown): VirtualPlayerTributo {
+  const obj = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  return {
+    name: typeof obj.name === "string" ? obj.name : "",
+    desc: typeof obj.desc === "string" ? obj.desc : "",
+    passivo: typeof obj.passivo === "string" ? obj.passivo : "",
+    ativo: typeof obj.ativo === "string" ? obj.ativo : "",
+  };
+}
+
+export function createDefaultVirtualPlayerSheet(
+  overrides: Partial<VirtualPlayerSheetData> = {},
+): VirtualPlayerSheetData {
+  const variables = sanitizeCarnamalVariables(overrides.variables);
+  const maxStats = calculateVirtualPlayerMaxStats(variables);
+  const profile = normalizeCharacterProfile(overrides.profile ?? DEFAULT_CHARACTER_PROFILE);
+  const hpMax = Math.max(1, Math.round(Number(overrides.hp?.max ?? maxStats.hpMax) || maxStats.hpMax));
+  const hpCurrentRaw = overrides.hp?.current ?? hpMax;
+  const hpCurrent = Math.max(0, Math.round(Number(hpCurrentRaw) || 0));
+  const peMax = Math.max(0, Math.round(Number(overrides.pe?.max ?? maxStats.peMax) || maxStats.peMax));
+  const peCurrent = Math.max(0, Math.round(Number(overrides.pe?.current ?? peMax) || 0));
+  const smMax = Math.max(1, Math.round(Number(overrides.sm?.max ?? maxStats.smMax) || maxStats.smMax));
+  const smCurrent = Math.max(0, Math.round(Number(overrides.sm?.current ?? smMax) || 0));
+  const ultimoSuspiro = normalizeUltimoSuspiroState(overrides.ultimoSuspiro, hpCurrent);
+  const tags = Array.isArray(overrides.tags)
+    ? overrides.tags.filter((t): t is string => typeof t === "string" && t.trim().length > 0)
+    : [];
+
+  return {
+    name: normalizeCreatureName(overrides.name || "Novo Player Virtual"),
+    hp: {
+      current: ultimoSuspiro.status === "dead" ? 0 : hpCurrent,
+      max: hpMax,
+    },
+    pe: { current: peCurrent, max: peMax },
+    sm: { current: smCurrent, max: smMax },
+    ep: normalizeEpValue(overrides.ep, 0),
+    lv: normalizeLevel(overrides.lv ?? 1, variables, profile),
+    autoMaxStats: overrides.autoMaxStats !== false,
+    variables,
+    skills: Array.isArray(overrides.skills)
+      ? overrides.skills.map((s) => createDefaultCreatureSkillData(s))
+      : [],
+    tributo: normalizeVirtualPlayerTributo(overrides.tributo),
+    rituals: normalizeRituals(overrides.rituals),
+    pdis: normalizePdis(overrides.pdis, []),
+    statusEffects: normalizeVirtualPlayerStatusEffects(overrides.statusEffects),
+    customFormulas: normalizeCustomFormulas(overrides.customFormulas),
+    ultimoSuspiro,
+    survival: normalizeSurvivalBarsState(overrides.survival ?? createDefaultSurvivalBarsState()),
+    survivalInventory: normalizeSurvivalInventoryState(
+      overrides.survivalInventory ?? createDefaultSurvivalInventoryState(),
+    ),
+    profile,
+    tags,
+    isInBase: Boolean(overrides.isInBase) || hasBaseTag(tags),
+    notes: typeof overrides.notes === "string" ? overrides.notes : "",
+    history: Array.isArray(overrides.history)
+      ? overrides.history
+          .filter((entry): entry is string => typeof entry === "string")
+          .slice(0, 30)
+      : [],
+    hideDmSections: Boolean(overrides.hideDmSections),
+  };
+}
+
+export function normalizeVirtualPlayerSheet(
+  raw: unknown,
+  fallbackName = "Novo Player Virtual",
+): VirtualPlayerSheetData {
+  if (!raw || typeof raw !== "object") {
+    return createDefaultVirtualPlayerSheet({ name: fallbackName });
+  }
+  const obj = raw as Record<string, any>;
+  const variables = sanitizeCarnamalVariables(obj.variables);
+  const calc = calculateVirtualPlayerMaxStats(variables);
+  const profile = normalizeCharacterProfile(obj.profile);
+  const hpMax = Math.max(
+    1,
+    Math.round(Number(obj.hp?.max ?? obj.hpMax ?? calc.hpMax) || calc.hpMax),
+  );
+  const hpCurrentRaw =
+    obj.hp?.current !== undefined
+      ? obj.hp.current
+      : obj.hpCurrent !== undefined
+        ? obj.hpCurrent
+        : hpMax;
+  const hpCurrent = Math.max(0, Math.round(Number(hpCurrentRaw) || 0));
+  const peMax = Math.max(
+    0,
+    Math.round(Number(obj.pe?.max ?? obj.peMax ?? calc.peMax) || calc.peMax),
+  );
+  const peCurrent = Math.max(
+    0,
+    Math.round(Number(obj.pe?.current ?? obj.peCurrent ?? peMax) || 0),
+  );
+  const smMax = Math.max(
+    1,
+    Math.round(
+      Number(obj.sm?.max ?? obj.smMax ?? obj.san?.max ?? calc.smMax) || calc.smMax,
+    ),
+  );
+  const smCurrent = Math.max(
+    0,
+    Math.round(
+      Number(obj.sm?.current ?? obj.smCurrent ?? obj.san?.current ?? smMax) || 0,
+    ),
+  );
+  const ultimoSuspiro = normalizeUltimoSuspiroState(obj.ultimoSuspiro, hpCurrent);
+  const tags = Array.isArray(obj.tags)
+    ? obj.tags.filter((t: unknown): t is string => typeof t === "string" && t.trim().length > 0)
+    : [];
+
+  return {
+    name: normalizeCreatureName(obj.name || fallbackName),
+    hp: {
+      current: ultimoSuspiro.status === "dead" ? 0 : hpCurrent,
+      max: hpMax,
+    },
+    pe: { current: peCurrent, max: peMax },
+    sm: { current: smCurrent, max: smMax },
+    ep: normalizeEpValue(obj.ep, 0),
+    lv: normalizeLevel(
+      obj.lv,
+      variables,
+      isCharacterProfileId(obj.profile) ? profile : undefined,
+    ),
+    autoMaxStats: obj.autoMaxStats !== false,
+    variables,
+    skills: Array.isArray(obj.skills)
+      ? obj.skills
+          .filter((s: unknown) => Boolean(s && typeof s === "object"))
+          .map((s: any) => createDefaultCreatureSkillData(s))
+      : [],
+    tributo: normalizeVirtualPlayerTributo(obj.tributo),
+    rituals: normalizeRituals(obj.rituals),
+    pdis: normalizePdis(Array.isArray(obj.pdis) ? obj.pdis : obj.pericias, []),
+    statusEffects: normalizeVirtualPlayerStatusEffects(obj.statusEffects),
+    customFormulas: normalizeCustomFormulas(obj.customFormulas),
+    ultimoSuspiro,
+    survival: normalizeSurvivalBarsState(obj.survival),
+    survivalInventory: normalizeSurvivalInventoryState(
+      obj.survivalInventory,
+      obj.inventory,
+    ),
+    profile,
+    tags,
+    isInBase: Boolean(obj.isInBase) || hasBaseTag(tags),
+    notes: typeof obj.notes === "string" ? obj.notes : "",
+    history: Array.isArray(obj.history)
+      ? obj.history
+          .filter((entry: unknown): entry is string => typeof entry === "string")
+          .slice(0, 30)
+      : [],
+    hideDmSections: Boolean(obj.hideDmSections),
+  };
+}
+
+export function extractVirtualPlayerSheetFromRaw(
+  obj: Record<string, any>,
+): VirtualPlayerSheetData | null {
+  const direct = obj.virtualPlayerSheet ?? obj.virtual_player_sheet;
+  if (direct && typeof direct === "object") {
+    return normalizeVirtualPlayerSheet(direct, obj.name || "Novo Player Virtual");
+  }
+  const rawBlocks = obj.sheetBlocks ?? obj.sheet_blocks;
+  if (Array.isArray(rawBlocks)) {
+    const carrier = rawBlocks.find(
+      (b: any) =>
+        b &&
+        typeof b === "object" &&
+        (b.type === VIRTUAL_PLAYER_STORAGE_BLOCK_TYPE ||
+          b.id === VIRTUAL_PLAYER_STORAGE_BLOCK_ID),
+    );
+    if (carrier && carrier.data && typeof carrier.data === "object") {
+      return normalizeVirtualPlayerSheet(
+        carrier.data,
+        obj.name || "Novo Player Virtual",
+      );
+    }
+  }
+  return null;
+}
+
+export function serializeVirtualPlayerSheetForBlocks(
+  sheet: VirtualPlayerSheetData,
+): Array<{ id: string; type: string; data: VirtualPlayerSheetData }> {
+  return [
+    {
+      id: VIRTUAL_PLAYER_STORAGE_BLOCK_ID,
+      type: VIRTUAL_PLAYER_STORAGE_BLOCK_TYPE,
+      data: sheet,
+    },
+  ];
+}
+
+export function isVirtualPlayerCreature(
+  creature: Pick<CreatureSummary, "creatureKind"> & { sheetVersion?: number },
+): boolean {
+  return (
+    creature.creatureKind === "virtual_player" ||
+    creature.sheetVersion === VIRTUAL_PLAYER_SHEET_VERSION
+  );
 }
 
 export function createDefaultCreatureSkillData(
@@ -240,6 +524,88 @@ export function normalizeCreatureRecord(
         ? obj.master_id.trim()
         : masterIdFallback;
 
+  const rawVersion = Number(obj.sheetVersion ?? obj.sheet_version);
+  const extractedVirtualSheet = extractVirtualPlayerSheetFromRaw(obj);
+  const isVirtualPlayer =
+    obj.creatureKind === "virtual_player" ||
+    obj.creature_kind === "virtual_player" ||
+    rawVersion === VIRTUAL_PLAYER_SHEET_VERSION ||
+    extractedVirtualSheet !== null;
+
+  const now = Date.now();
+  const createdAt =
+    typeof obj.createdAt === "number" && Number.isFinite(obj.createdAt)
+      ? obj.createdAt
+      : typeof obj.created_at === "string"
+        ? Date.parse(obj.created_at) || now
+        : now;
+  const updatedAt =
+    typeof obj.updatedAt === "number" && Number.isFinite(obj.updatedAt)
+      ? obj.updatedAt
+      : typeof obj.updated_at === "string"
+        ? Date.parse(obj.updated_at) || now
+        : now;
+
+  const folderId =
+    typeof obj.folderId === "string" && obj.folderId.trim()
+      ? obj.folderId.trim()
+      : typeof obj.folder_id === "string" && obj.folder_id.trim()
+        ? obj.folder_id.trim()
+        : null;
+  const legacyExtraId =
+    typeof obj.legacyExtraId === "string" && obj.legacyExtraId.trim()
+      ? obj.legacyExtraId.trim()
+      : typeof obj.legacy_extra_id === "string" && obj.legacy_extra_id.trim()
+        ? obj.legacy_extra_id.trim()
+        : null;
+
+  if (isVirtualPlayer) {
+    const vpSheet =
+      extractedVirtualSheet ??
+      createDefaultVirtualPlayerSheet({
+        name: normalizeCreatureName(obj.name || "Novo Player Virtual"),
+        lv: Number(obj.lv) || 1,
+        notes: typeof obj.description === "string" ? obj.description : "",
+      });
+    const description =
+      vpSheet.notes || (typeof obj.description === "string" ? obj.description : "");
+    const syncedVariables = normalizeCreatureVariables({
+      VIT: Number(vpSheet.variables.VIT) || 1,
+      SAN: Number(vpSheet.variables.SAN) || 1,
+      OCU: Number(vpSheet.variables.OCU) || 1,
+      AGL: Number(vpSheet.variables.AGL) || 0,
+      FOR: Number(vpSheet.variables.FOR) || 0,
+      INT: Number(vpSheet.variables.INT) || 0,
+    });
+
+    return {
+      id,
+      masterId,
+      creatureKind: "virtual_player",
+      name: normalizeCreatureName(vpSheet.name || obj.name || "Novo Player Virtual"),
+      folderId,
+      description,
+      descriptionPreview: buildCreatureDescriptionPreview(description),
+      lv: vpSheet.lv,
+      affiliations: [],
+      variables: syncedVariables,
+      hpMax: vpSheet.hp.max,
+      peMax: vpSheet.pe.max,
+      smMax: vpSheet.sm.max,
+      skills: [],
+      skillsCount: vpSheet.skills.length,
+      rituals: [],
+      modes: [],
+      sheetBlocks: [],
+      sheetVersion: VIRTUAL_PLAYER_SHEET_VERSION,
+      hideDmSections: Boolean(vpSheet.hideDmSections),
+      virtualPlayerSheet: vpSheet,
+      legacyExtraId,
+      createdAt,
+      updatedAt,
+    };
+  }
+
   const variables = normalizeCreatureVariables(obj.variables);
   const { hpMax, peMax, smMax } = calculateCreatureStats(variables);
   const description = typeof obj.description === "string" ? obj.description : "";
@@ -258,37 +624,19 @@ export function normalizeCreatureRecord(
     rawNormalizedBlocks,
     hideDmSections,
   );
-  const rawVersion = Number(obj.sheetVersion ?? obj.sheet_version);
   const sheetVersion =
     Number.isFinite(rawVersion) && rawVersion >= 1
       ? Math.floor(rawVersion)
       : sheetBlocks.length > 0
         ? CURRENT_CREATURE_SHEET_VERSION
         : 1;
-  const now = Date.now();
-  const createdAt =
-    typeof obj.createdAt === "number" && Number.isFinite(obj.createdAt)
-      ? obj.createdAt
-      : typeof obj.created_at === "string"
-        ? Date.parse(obj.created_at) || now
-        : now;
-  const updatedAt =
-    typeof obj.updatedAt === "number" && Number.isFinite(obj.updatedAt)
-      ? obj.updatedAt
-      : typeof obj.updated_at === "string"
-        ? Date.parse(obj.updated_at) || now
-        : now;
 
   return {
     id,
     masterId,
+    creatureKind: "creature",
     name: normalizeCreatureName(obj.name),
-    folderId:
-      typeof obj.folderId === "string" && obj.folderId.trim()
-        ? obj.folderId.trim()
-        : typeof obj.folder_id === "string" && obj.folder_id.trim()
-          ? obj.folder_id.trim()
-          : null,
+    folderId,
     description,
     descriptionPreview: buildCreatureDescriptionPreview(description),
     lv,
@@ -304,12 +652,8 @@ export function normalizeCreatureRecord(
     sheetBlocks,
     sheetVersion,
     hideDmSections,
-    legacyExtraId:
-      typeof obj.legacyExtraId === "string" && obj.legacyExtraId.trim()
-        ? obj.legacyExtraId.trim()
-        : typeof obj.legacy_extra_id === "string" && obj.legacy_extra_id.trim()
-          ? obj.legacy_extra_id.trim()
-          : null,
+    virtualPlayerSheet: null,
+    legacyExtraId,
     createdAt,
     updatedAt,
   };
@@ -345,6 +689,7 @@ export function createNewCreatureDraft(
   return {
     id: overrides.id || createCreatureId(),
     masterId,
+    creatureKind: "creature",
     name: normalizeCreatureName(overrides.name || "Nova Criatura"),
     folderId: overrides.folderId !== undefined ? overrides.folderId : folderId,
     description,
@@ -362,17 +707,121 @@ export function createNewCreatureDraft(
     hideDmSections,
     sheetBlocks,
     sheetVersion: overrides.sheetVersion ?? CURRENT_CREATURE_SHEET_VERSION,
+    virtualPlayerSheet: null,
     legacyExtraId: overrides.legacyExtraId ?? null,
     createdAt: overrides.createdAt ?? now,
     updatedAt: overrides.updatedAt ?? now,
   };
 }
 
+export function createNewVirtualPlayerDraft(
+  masterId: string,
+  folderId: string | null = null,
+  overrides: Partial<VirtualPlayerSheetData> = {},
+): CreatureRecord {
+  const now = Date.now();
+  const sheet = createDefaultVirtualPlayerSheet({
+    name: "Novo Player Virtual",
+    ...overrides,
+  });
+  return {
+    id: createCreatureId(),
+    masterId,
+    creatureKind: "virtual_player",
+    name: sheet.name,
+    folderId,
+    description: sheet.notes,
+    descriptionPreview: buildCreatureDescriptionPreview(sheet.notes),
+    lv: sheet.lv,
+    affiliations: [],
+    variables: normalizeCreatureVariables({
+      VIT: Number(sheet.variables.VIT) || 1,
+      SAN: Number(sheet.variables.SAN) || 1,
+      OCU: Number(sheet.variables.OCU) || 1,
+      AGL: 0,
+      FOR: 0,
+      INT: 0,
+    }),
+    hpMax: sheet.hp.max,
+    peMax: sheet.pe.max,
+    smMax: sheet.sm.max,
+    skills: [],
+    skillsCount: sheet.skills.length,
+    rituals: [],
+    modes: [],
+    hideDmSections: sheet.hideDmSections,
+    sheetBlocks: [],
+    sheetVersion: VIRTUAL_PLAYER_SHEET_VERSION,
+    virtualPlayerSheet: sheet,
+    legacyExtraId: null,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+export function syncCreatureRecordFromVirtualPlayerSheet(
+  creature: CreatureRecord,
+  sheet: VirtualPlayerSheetData,
+): CreatureRecord {
+  const normalizedSheet = normalizeVirtualPlayerSheet(sheet, creature.name);
+  return {
+    ...creature,
+    creatureKind: "virtual_player",
+    sheetVersion: VIRTUAL_PLAYER_SHEET_VERSION,
+    name: normalizedSheet.name,
+    description: normalizedSheet.notes,
+    descriptionPreview: buildCreatureDescriptionPreview(normalizedSheet.notes),
+    lv: normalizedSheet.lv,
+    variables: normalizeCreatureVariables({
+      VIT: Number(normalizedSheet.variables.VIT) || 1,
+      SAN: Number(normalizedSheet.variables.SAN) || 1,
+      OCU: Number(normalizedSheet.variables.OCU) || 1,
+      AGL: Number(normalizedSheet.variables.AGL) || 0,
+      FOR: Number(normalizedSheet.variables.FOR) || 0,
+      INT: Number(normalizedSheet.variables.INT) || 0,
+    }),
+    hpMax: normalizedSheet.hp.max,
+    peMax: normalizedSheet.pe.max,
+    smMax: normalizedSheet.sm.max,
+    skillsCount: normalizedSheet.skills.length,
+    hideDmSections: Boolean(normalizedSheet.hideDmSections),
+    virtualPlayerSheet: normalizedSheet,
+    updatedAt: Date.now(),
+  };
+}
+
 export function toCreatureSummary(record: CreatureRecord): CreatureSummary {
+  const kind: CreatureKind = isVirtualPlayerCreature(record)
+    ? "virtual_player"
+    : "creature";
+  if (kind === "virtual_player" && record.virtualPlayerSheet) {
+    const vp = record.virtualPlayerSheet;
+    return {
+      id: record.id,
+      masterId: record.masterId,
+      creatureKind: "virtual_player",
+      name: normalizeCreatureName(vp.name || record.name),
+      folderId: record.folderId,
+      description: vp.notes || record.description || "",
+      descriptionPreview: buildCreatureDescriptionPreview(
+        vp.notes || record.description || "",
+      ),
+      lv: vp.lv,
+      affiliations: [],
+      hpMax: vp.hp.max,
+      peMax: vp.pe.max,
+      smMax: vp.sm.max,
+      skillsCount: vp.skills.length,
+      legacyExtraId: record.legacyExtraId ?? null,
+      updatedAt: record.updatedAt,
+    };
+  }
+
   const { hpMax, peMax, smMax } = calculateCreatureStats(record.variables);
   return {
     id: record.id,
     masterId: record.masterId,
+    creatureKind: "creature",
     name: normalizeCreatureName(record.name),
     folderId: record.folderId,
     description: typeof record.description === "string" ? record.description : "",
@@ -908,6 +1357,71 @@ export function buildInvokedSessionSheetFromCreature(
   defaultSheetBase: Record<string, any> = {},
   ritualCatalog?: CatalogRitualOption[],
 ): Record<string, any> {
+  const instanceId = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+  const instanceName = buildNextInvokedInstanceName(
+    creature.name,
+    existingSessionNames,
+  );
+
+  // Player Virtual (Carnamal 1:1): preserva 100% da ficha real de jogador
+  if (isVirtualPlayerCreature(creature)) {
+    const vp = normalizeVirtualPlayerSheet(
+      creature.virtualPlayerSheet,
+      creature.name,
+    );
+    const clonedSkills = vp.skills.map((skill, idx) => ({
+      ...skill,
+      id: Date.now() + idx * 17 + Math.floor(Math.random() * 100),
+    }));
+    const clonedRituals = vp.rituals.map((ritual, idx) => ({
+      ...ritual,
+      id: Date.now() + idx * 31 + Math.floor(Math.random() * 100),
+    }));
+    return {
+      ...defaultSheetBase,
+      id: instanceId,
+      name: instanceName,
+      hp: { ...vp.hp },
+      pe: { ...vp.pe },
+      sm: { ...vp.sm },
+      san: { ...vp.sm },
+      ep: vp.ep,
+      lv: vp.lv,
+      autoMaxStats: vp.autoMaxStats,
+      variables: sanitizeCarnamalVariables(vp.variables),
+      skills: clonedSkills,
+      tributo: { ...vp.tributo },
+      rituals: clonedRituals,
+      pdis: vp.pdis.map((pdi) => ({
+        ...pdi,
+        modifiers: { ...pdi.modifiers },
+      })),
+      statusEffects: vp.statusEffects.map((ef) => ({ ...ef })),
+      customFormulas: vp.customFormulas.map((f) => ({ ...f })),
+      ultimoSuspiro: { ...vp.ultimoSuspiro },
+      survival: { ...vp.survival },
+      survivalInventory: {
+        ...vp.survivalInventory,
+        grid: { ...vp.survivalInventory.grid },
+        items: vp.survivalInventory.items.map((it) => ({
+          ...it,
+          effect: { ...it.effect },
+        })),
+      },
+      profile: vp.profile,
+      tags: [...vp.tags],
+      isInBase: vp.isInBase,
+      notes: vp.notes,
+      history: [...vp.history],
+      hideDmSections: Boolean(vp.hideDmSections),
+      isVirtualPlayer: true,
+      synchronized: true,
+      sourceCreatureId: creature.id,
+      invokedAt: Date.now(),
+      last_local_edit: Date.now(),
+    };
+  }
+
   const variables = normalizeCreatureVariables(creature.variables);
   const { hpMax, peMax, smMax } = calculateCreatureStats(variables);
   const lv = normalizeLevel(creature.lv, variables);
@@ -923,11 +1437,6 @@ export function buildInvokedSessionSheetFromCreature(
           ...r.fallbackSnapshot!,
           id: Date.now() + idx * 31 + Math.floor(Math.random() * 100),
         }));
-  const instanceId = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
-  const instanceName = buildNextInvokedInstanceName(
-    creature.name,
-    existingSessionNames,
-  );
 
   const sheetSkills = resolvedSkills.map((item, idx) => ({
     ...item.resolvedData,

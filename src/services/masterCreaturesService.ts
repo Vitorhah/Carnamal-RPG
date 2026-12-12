@@ -7,14 +7,17 @@ import type {
 } from "../types/masterCreatures";
 import {
   CREATURE_RECORD_PREFIX,
+  VIRTUAL_PLAYER_SHEET_VERSION,
   buildCreatureDescriptionPreview,
   calculateCreatureStats,
   getFallbackCreatureRecordId,
   getFallbackFoldersRecordId,
+  isVirtualPlayerCreature,
   normalizeCreatureFolders,
   normalizeCreatureName,
   normalizeCreatureRecord,
   normalizeCreatureSkills,
+  serializeVirtualPlayerSheetForBlocks,
   sortCreatureSummaries,
   toCreatureSummary,
 } from "../utils/masterCreatures";
@@ -189,7 +192,7 @@ export async function listMasterCreatureSummaries(
     const { data, error } = await supabase
       .from("master_creatures")
       .select(
-        "id, master_id, folder_id, name, description, description_preview, lv, affiliations, hp_max, pe_max, sm_max, skills_count, legacy_extra_id, updated_at",
+        "id, master_id, folder_id, name, description, description_preview, lv, affiliations, hp_max, pe_max, sm_max, skills_count, sheet_version, legacy_extra_id, updated_at",
       )
       .eq("master_id", masterId)
       .order("updated_at", { ascending: false });
@@ -210,9 +213,12 @@ export async function listMasterCreatureSummaries(
               ? row.description_preview
               : buildCreatureDescriptionPreview(description);
           const rawLv = Number(row.lv);
+          const isVirtualPlayer =
+            Number(row.sheet_version) === VIRTUAL_PLAYER_SHEET_VERSION;
           return {
             id: String(row.id),
             masterId: String(row.master_id || masterId),
+            creatureKind: isVirtualPlayer ? "virtual_player" : "creature",
             name: normalizeCreatureName(row.name),
             folderId:
               typeof row.folder_id === "string" && row.folder_id.trim()
@@ -246,7 +252,7 @@ export async function listMasterCreatureSummaries(
   const { data, error } = await supabase
     .from("players")
     .select(
-      "id, updated_at, creature_id:data->>id, master_id:data->>master_id, name:data->>name, folder_id:data->>folderId, description:data->>description, description_preview:data->>descriptionPreview, lv:data->>lv, affiliations:data->affiliations, hp_max:data->>hpMax, pe_max:data->>peMax, sm_max:data->>smMax, skills_count:data->>skillsCount, legacy_extra_id:data->>legacyExtraId, updated_ts:data->>updatedAt",
+      "id, updated_at, creature_id:data->>id, master_id:data->>master_id, creature_kind:data->>creatureKind, sheet_version:data->>sheetVersion, name:data->>name, folder_id:data->>folderId, description:data->>description, description_preview:data->>descriptionPreview, lv:data->>lv, affiliations:data->affiliations, hp_max:data->>hpMax, pe_max:data->>peMax, sm_max:data->>smMax, skills_count:data->>skillsCount, legacy_extra_id:data->>legacyExtraId, updated_ts:data->>updatedAt",
     )
     .like("id", `${CREATURE_RECORD_PREFIX}%`)
     .not("id", "like", "CREATURE_FOLDERS_%")
@@ -277,9 +283,13 @@ export async function listMasterCreatureSummaries(
           ? row.description_preview
           : buildCreatureDescriptionPreview(description);
       const rawLv = Number(row.lv);
+      const isVirtualPlayer =
+        row.creature_kind === "virtual_player" ||
+        Number(row.sheet_version) === VIRTUAL_PLAYER_SHEET_VERSION;
       return {
         id: rawId,
         masterId: String(row.master_id || masterId),
+        creatureKind: isVirtualPlayer ? "virtual_player" : "creature",
         name: normalizeCreatureName(row.name),
         folderId:
           typeof row.folder_id === "string" && row.folder_id.trim()
@@ -397,15 +407,38 @@ export async function saveMasterCreature(
     throw new Error("Dados da criatura inválidos.");
   }
 
-  const { hpMax, peMax, smMax } = calculateCreatureStats(normalized.variables);
-  const finalRecord: CreatureRecord = {
-    ...normalized,
-    hpMax,
-    peMax,
-    smMax,
-    descriptionPreview: buildCreatureDescriptionPreview(normalized.description),
-    skillsCount: normalized.skills.length,
-  };
+  const isVirtual =
+    isVirtualPlayerCreature(normalized) && Boolean(normalized.virtualPlayerSheet);
+  const vpSheet = isVirtual ? normalized.virtualPlayerSheet! : null;
+  const fallbackStats = calculateCreatureStats(normalized.variables);
+  const finalRecord: CreatureRecord = isVirtual && vpSheet
+    ? {
+        ...normalized,
+        creatureKind: "virtual_player",
+        sheetVersion: VIRTUAL_PLAYER_SHEET_VERSION,
+        name: vpSheet.name,
+        description: vpSheet.notes,
+        descriptionPreview: buildCreatureDescriptionPreview(vpSheet.notes),
+        lv: vpSheet.lv,
+        hpMax: vpSheet.hp.max,
+        peMax: vpSheet.pe.max,
+        smMax: vpSheet.sm.max,
+        skillsCount: vpSheet.skills.length,
+        hideDmSections: Boolean(vpSheet.hideDmSections),
+      }
+    : {
+        ...normalized,
+        creatureKind: "creature",
+        hpMax: fallbackStats.hpMax,
+        peMax: fallbackStats.peMax,
+        smMax: fallbackStats.smMax,
+        descriptionPreview: buildCreatureDescriptionPreview(normalized.description),
+        skillsCount: normalized.skills.length,
+      };
+  const persistedSheetBlocks =
+    isVirtual && vpSheet
+      ? serializeVirtualPlayerSheetForBlocks(vpSheet)
+      : finalRecord.sheetBlocks;
   const nowIso = new Date(finalRecord.updatedAt).toISOString();
 
   if (resolvedBackend !== "players_fallback") {
@@ -417,14 +450,14 @@ export async function saveMasterCreature(
       description: finalRecord.description,
       lv: finalRecord.lv,
       affiliations: finalRecord.affiliations,
-      variables: finalRecord.variables,
+      variables: isVirtual && vpSheet ? vpSheet.variables : finalRecord.variables,
       hp_max: finalRecord.hpMax,
       pe_max: finalRecord.peMax,
       sm_max: finalRecord.smMax,
-      skills_count: finalRecord.skills.length,
+      skills_count: finalRecord.skillsCount,
       rituals: finalRecord.rituals,
       modes: finalRecord.modes,
-      sheet_blocks: finalRecord.sheetBlocks,
+      sheet_blocks: persistedSheetBlocks,
       sheet_version: finalRecord.sheetVersion,
       legacy_extra_id: finalRecord.legacyExtraId ?? null,
       created_at: new Date(finalRecord.createdAt).toISOString(),

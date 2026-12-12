@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -18,14 +19,17 @@ import {
   Shield,
   Skull,
   Trash2,
+  UserCheck,
   Users,
   X,
   Zap,
 } from "lucide-react";
 import type { GameMode } from "../types";
 import type { MasterLibraryItem } from "../types/masterLibrary";
+import type { SurvivalItemCatalogEntry } from "../types/survivalInventory";
 import type {
   CreatureFolder,
+  CreatureKind,
   CreatureRecord,
   CreatureSummary,
 } from "../types/masterCreatures";
@@ -34,12 +38,14 @@ import {
   buildInvokedSessionSheetsBatch,
   createCreatureFolderEntry,
   createNewCreatureDraft,
+  createNewVirtualPlayerDraft,
   deleteCreatureFolderEntry,
   filterCreatureSummaries,
   findUnmigratedLegacyExtras,
   getCreatureFolderBreadcrumb,
   getCreatureFolderPathLabel,
   getCreatureFolderStats,
+  isVirtualPlayerCreature,
   renameCreatureFolderEntry,
   sortCreatureSummaries,
   toCreatureSummary,
@@ -62,6 +68,7 @@ import {
 import { RitualAffiliationTag } from "./RitualsSection";
 import { CreatureRichText } from "./CreatureRichText";
 import { MasterCreatureSheetWorkspace } from "./MasterCreatureSheetWorkspace";
+import { MasterVirtualPlayerWorkspace } from "./MasterVirtualPlayerWorkspace";
 
 export interface MasterCreaturesSectionProps {
   masterId?: string | null;
@@ -72,6 +79,13 @@ export interface MasterCreaturesSectionProps {
   extraFichas: Record<string, any>[];
   defaultState: Record<string, any>;
   currentGlobalMode: GameMode;
+  survivalCatalogItems?: readonly SurvivalItemCatalogEntry[];
+  tabletopBranding?: {
+    headerTitle: string;
+    secondaryLogo: string;
+    campaignIcon?: string;
+    seasonSubtitle?: string;
+  };
   onInvokeCreatureSheets: (
     sheets: Record<string, any>[],
   ) => Promise<{ ok: true; count: number } | { ok: false; error: string }>;
@@ -90,6 +104,8 @@ export const MasterCreaturesSection: React.FC<MasterCreaturesSectionProps> = ({
   extraFichas,
   defaultState,
   currentGlobalMode,
+  survivalCatalogItems = [],
+  tabletopBranding,
   onInvokeCreatureSheets,
   onOpenInitiativesTab,
   onCountChange,
@@ -99,6 +115,7 @@ export const MasterCreaturesSection: React.FC<MasterCreaturesSectionProps> = ({
   const [isLoadingList, setIsLoadingList] = useState(true);
   const [isLoadingDetail, setIsLoadingDetail] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
+  const [showCreateTypeModal, setShowCreateTypeModal] = useState(false);
   const [isInvokingId, setIsInvokingId] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -321,12 +338,16 @@ export const MasterCreaturesSection: React.FC<MasterCreaturesSectionProps> = ({
     }
   };
 
-  const handleCreateCreature = async () => {
+  const handleCreateCreature = async (kind: CreatureKind = "creature") => {
     if (!masterId || isCreating) return;
+    setShowCreateTypeModal(false);
     setIsCreating(true);
     setFeedback(null);
     try {
-      const draft = createNewCreatureDraft(masterId, effectiveFolderId);
+      const draft =
+        kind === "virtual_player"
+          ? createNewVirtualPlayerDraft(masterId, effectiveFolderId)
+          : createNewCreatureDraft(masterId, effectiveFolderId);
       const saved = await saveMasterCreature(draft, masterId);
       creatureCacheRef.current.set(saved.id, saved);
       setSummaries((prev) =>
@@ -340,7 +361,11 @@ export const MasterCreaturesSection: React.FC<MasterCreaturesSectionProps> = ({
     } catch (err: any) {
       setFeedback({
         type: "error",
-        text: err?.message || "Não foi possível criar a nova criatura.",
+        text:
+          err?.message ||
+          (kind === "virtual_player"
+            ? "Não foi possível criar o novo Player Virtual."
+            : "Não foi possível criar a nova criatura."),
       });
     } finally {
       setIsCreating(false);
@@ -599,10 +624,34 @@ export const MasterCreaturesSection: React.FC<MasterCreaturesSectionProps> = ({
         </div>
       )}
 
-      {/* WORKSPACE UNIFICADO DE FICHA DINÂMICA (MODO VISUALIZAR / EDITAR) */}
+      {/* WORKSPACE UNIFICADO DE FICHA DINÂMICA OU PLAYER VIRTUAL CARNAMAL 1:1 */}
       {!isLoadingDetail &&
         (viewMode === "detail" || viewMode === "editor") &&
-        activeCreature && (
+        activeCreature &&
+        (isVirtualPlayerCreature(activeCreature) ? (
+          <MasterVirtualPlayerWorkspace
+            creature={activeCreature}
+            folders={folders}
+            survivalCatalogItems={survivalCatalogItems}
+            brandingHeaderTitle={tabletopBranding?.headerTitle}
+            brandingSecondaryLogo={tabletopBranding?.secondaryLogo}
+            brandingCampaignIcon={tabletopBranding?.campaignIcon}
+            brandingSeasonSubtitle={tabletopBranding?.seasonSubtitle}
+            activeInstancesCount={
+              activeInstancesByCreatureId.get(activeCreature.id) || 0
+            }
+            isInvoking={isInvokingId === activeCreature.id}
+            isDeleting={isDeleting}
+            onSaveCreature={handleSaveCreatureRecord}
+            onBackToList={() => {
+              setViewMode("list");
+              setActiveCreature(null);
+            }}
+            onInvoke={handleInvokeCreature}
+            onDeleteConfirm={handleDeleteCreaturePermanent}
+            onOpenInitiativesTab={onOpenInitiativesTab}
+          />
+        ) : (
           <MasterCreatureSheetWorkspace
             creature={activeCreature}
             initialMode={viewMode === "editor" ? "edit" : "view"}
@@ -624,7 +673,7 @@ export const MasterCreaturesSection: React.FC<MasterCreaturesSectionProps> = ({
             onDeleteConfirm={handleDeleteCreaturePermanent}
             onOpenInitiativesTab={onOpenInitiativesTab}
           />
-        )}
+        ))}
 
       {/* MODO LISTAGEM & ORGANIZAÇÃO EM PASTAS */}
       {!isLoadingDetail && viewMode === "list" && (
@@ -660,7 +709,7 @@ export const MasterCreaturesSection: React.FC<MasterCreaturesSectionProps> = ({
               <button
                 type="button"
                 disabled={isCreating || !masterId}
-                onClick={handleCreateCreature}
+                onClick={() => setShowCreateTypeModal(true)}
                 data-testid="creatures-new-creature-btn"
                 className="min-h-[44px] sm:min-h-[40px] px-4 bg-[var(--op-red)] hover:bg-[var(--op-red-bright)] text-white border border-[#ff8085]/40 text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-60 touch-manipulation"
               >
@@ -980,7 +1029,7 @@ export const MasterCreaturesSection: React.FC<MasterCreaturesSectionProps> = ({
                       <button
                         type="button"
                         disabled={isCreating || !masterId}
-                        onClick={handleCreateCreature}
+                        onClick={() => setShowCreateTypeModal(true)}
                         className="min-h-[42px] px-4 bg-[var(--op-red)] hover:bg-[var(--op-red-bright)] text-white text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer"
                       >
                         <Plus size={14} />
@@ -993,12 +1042,17 @@ export const MasterCreaturesSection: React.FC<MasterCreaturesSectionProps> = ({
                     {visibleSummaries.map((summary) => {
                       const activeCount = activeInstancesByCreatureId.get(summary.id) || 0;
                       const attrLimit = getAttributeLimitForLevel(summary.lv);
+                      const isVirtualPlayer = isVirtualPlayerCreature(summary);
 
                       return (
                         <article
                           key={summary.id}
                           data-testid={`creature-card-${summary.id}`}
-                          className="demologia-list-card bg-[#0c0c10] border border-[#22222e] hover:border-[#3c3c4e] p-3.5 sm:p-4 flex flex-col justify-between gap-3 transition-colors"
+                          className={`demologia-list-card bg-[#0c0c10] border p-3.5 sm:p-4 flex flex-col justify-between gap-3 transition-colors ${
+                            isVirtualPlayer
+                              ? "border-[#8f171c]/55 hover:border-[#b52a30]"
+                              : "border-[#22222e] hover:border-[#3c3c4e]"
+                          }`}
                         >
                           {/* Cópia do Bloco de Perfil da Criatura */}
                           <div className="space-y-3">
@@ -1009,6 +1063,16 @@ export const MasterCreaturesSection: React.FC<MasterCreaturesSectionProps> = ({
                                 className="text-left min-w-0 flex-1 space-y-1.5 group cursor-pointer"
                               >
                                 <div className="flex flex-wrap items-center gap-1.5 text-[10px] uppercase tracking-wider">
+                                  {isVirtualPlayer && (
+                                    <span
+                                      data-testid={`creature-card-vp-badge-${summary.id}`}
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 bg-[#240a0e] border border-[#b52a30]/80 text-[#ff9aa0] font-bold"
+                                    >
+                                      <UserCheck size={10} />
+                                      <span>Player Virtual · Carnamal</span>
+                                    </span>
+                                  )}
+
                                   <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-[#12121a] border border-[#262634] text-[#9b9caa]">
                                     <Folder size={10} className="text-[var(--op-red-bright)]" />
                                     <span className="max-w-[140px] truncate">
@@ -1115,6 +1179,92 @@ export const MasterCreaturesSection: React.FC<MasterCreaturesSectionProps> = ({
           )}
         </>
       )}
+
+      {/* MODAL DE ESCOLHA: CRIATURA DO BESTIÁRIO vs PLAYER VIRTUAL (CARNAMAL 1:1) */}
+      {showCreateTypeModal &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            data-testid="create-creature-type-modal"
+            className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 font-mono"
+            onClick={() => !isCreating && setShowCreateTypeModal(false)}
+          >
+            <div
+              className="w-full max-w-lg bg-[#0c0c10] border-t sm:border border-[#2e2e3c] p-4 sm:p-5 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.85)]"
+              style={{
+                paddingBottom: "max(1.25rem, env(safe-area-inset-bottom, 1.25rem))",
+              }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-3 border-b border-[#1f1f2a] pb-3">
+                <div>
+                  <div className="text-[10px] uppercase tracking-[0.2em] text-[#ff8a90] font-bold">
+                    // Novo Registro
+                  </div>
+                  <h3 className="text-sm sm:text-base font-bold text-white uppercase tracking-wider mt-0.5">
+                    Escolha o tipo de ficha
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowCreateTypeModal(false)}
+                  aria-label="Fechar seleção"
+                  className="min-w-[36px] min-h-[36px] flex items-center justify-center bg-[#14141e] hover:bg-[#1e1e2c] border border-[#282838] text-[#9b9caa] hover:text-white cursor-pointer"
+                >
+                  <X size={15} />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  disabled={isCreating}
+                  data-testid="create-choice-creature"
+                  onClick={() => void handleCreateCreature("creature")}
+                  className="text-left p-4 bg-[#101016] hover:bg-[#161620] border border-[#282838] hover:border-[#4c4c64] flex flex-col gap-2.5 cursor-pointer transition-colors disabled:opacity-60 touch-manipulation"
+                >
+                  <div className="w-10 h-10 bg-[#181824] border border-[#343448] flex items-center justify-center text-zinc-200">
+                    <Skull size={18} />
+                  </div>
+                  <div>
+                    <div className="text-xs font-bold text-white uppercase tracking-wider">
+                      Criatura (Bestiário)
+                    </div>
+                    <p className="text-[11px] text-[#8c8d9e] mt-1 leading-relaxed">
+                      Ficha modular em blocos livres para entidades, cultistas e ameaças paranormais.
+                    </p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isCreating}
+                  data-testid="create-choice-virtual-player"
+                  onClick={() => void handleCreateCreature("virtual_player")}
+                  className="text-left p-4 bg-[#140b0e] hover:bg-[#1e0e13] border border-[#8f171c]/75 hover:border-[#d62831] flex flex-col gap-2.5 cursor-pointer transition-colors disabled:opacity-60 touch-manipulation"
+                >
+                  <div className="w-10 h-10 bg-[#240a0e] border border-[#b52a30]/80 flex items-center justify-center text-[#ff8a90]">
+                    <UserCheck size={18} />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-xs font-bold text-white uppercase tracking-wider">
+                        Player Virtual
+                      </span>
+                      <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider bg-[#2a0c12] border border-[#8f171c] text-[#ff9aa0]">
+                        Carnamal 1:1
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[#b4a4a8] mt-1 leading-relaxed">
+                      Ficha 1:1 adaptada dos jogadores: VIT/SAN/OCU/FS/MT, Fome & Sede, Inventário Espacial, Rituais, PDIs, Tributo e Último Suspiro.
+                    </p>
+                  </div>
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 };

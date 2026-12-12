@@ -228,6 +228,7 @@ export function MasterPlayersView({
             f.history ||
             (f.notes ? [`<span style="color: #888;">${f.notes}</span>`] : []),
           isExtraSheet: true,
+          isVirtualPlayer: Boolean(f.isVirtualPlayer),
           rawExtraSheetId: f.id,
         })),
     [extraFichas],
@@ -756,10 +757,14 @@ export function MasterPlayersView({
                     <span className="max-w-[140px] truncate">{p.name}</span>
                     <span
                       className={`text-[9px] font-bold ${
-                        p.isExtraSheet ? "text-[#60a5fa]" : "text-[#4ade80]"
+                        p.isVirtualPlayer
+                          ? "text-[#ff9aa0]"
+                          : p.isExtraSheet
+                            ? "text-[#60a5fa]"
+                            : "text-[#4ade80]"
                       }`}
                     >
-                      {p.isExtraSheet ? "NPC" : "JOG"}
+                      {p.isVirtualPlayer ? "VIRTUAL" : p.isExtraSheet ? "NPC" : "JOG"}
                     </span>
                   </button>
                 );
@@ -1244,7 +1249,11 @@ export function MasterPlayersView({
                         )}
                       </div>
                       <div className="flex items-center gap-1.5 mt-0.5">
-                        {p.isExtraSheet ? (
+                        {p.isVirtualPlayer ? (
+                          <span className="text-[#ff9aa0] text-[10px] font-bold uppercase">
+                            Player Virtual
+                          </span>
+                        ) : p.isExtraSheet ? (
                           <span className="text-[#60a5fa] text-[10px]">NPC</span>
                         ) : (
                           <span className="text-[#4ade80] text-[10px]">Jogador</span>
@@ -1679,7 +1688,11 @@ export function MasterPlayersView({
                           Fora da rolagem
                         </span>
                       )}
-                    {p.isExtraSheet ? (
+                    {p.isVirtualPlayer ? (
+                      <span className="text-[10px] text-[#ff9aa0] font-bold uppercase shrink-0">
+                        Player Virtual
+                      </span>
+                    ) : p.isExtraSheet ? (
                       <span className="text-[10px] text-[#60a5fa] font-bold uppercase shrink-0">
                         NPC
                       </span>
