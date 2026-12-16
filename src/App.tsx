@@ -252,6 +252,20 @@ import {
   type SceneFadeCuePayload,
 } from "./utils/sceneBuilder";
 import { PlayerDataPushFadeOverlay } from "./components/PlayerDataPushFadeOverlay";
+import { MaskActiveBackground } from "./components/MaskActiveBackground";
+import { SheetMasksSection } from "./components/SheetMasksSection";
+import { MaskTabIcon } from "./components/MaskIcons";
+import { useMasksSync } from "./services/useMasksSync";
+import {
+  applyMaskTransitionToSheetState,
+  buildActiveMaskAsPdiItem,
+  createDefaultMaskState,
+  getAvailableMasksForSheet,
+  normalizeCharacterMaskState,
+  reconcileSheetMaskWithCatalog,
+  resolveActiveMaskRituals,
+  resolveActiveMaskSkills,
+} from "./utils/masks";
 import { ConfettiCelebrationOverlay } from "./components/utilities/ConfettiCelebrationOverlay";
 import {
   applyMasterDataToSheetState,
@@ -308,6 +322,11 @@ const MasterCustomizationView = React.lazy(() =>
 const MasterCreationsView = React.lazy(() =>
   import("./components/MasterCreationsView").then((m) => ({
     default: m.MasterCreationsView,
+  }))
+);
+const MasterMasksView = React.lazy(() =>
+  import("./components/MasterMasksView").then((m) => ({
+    default: m.MasterMasksView,
   }))
 );
 const CadernoDeCampoView = React.lazy(() =>
@@ -464,6 +483,7 @@ const defaultState = {
   profile: DEFAULT_CHARACTER_PROFILE as CharacterProfileId,
   tags: [] as string[],
   isInBase: false,
+  maskState: createDefaultMaskState(),
 };
 
 export default function App() {
@@ -514,6 +534,7 @@ export default function App() {
             ? parsed.tags.filter((t: unknown): t is string => typeof t === "string")
             : [],
           isInBase: Boolean(parsed?.isInBase) || hasBaseTag(parsed?.tags),
+          maskState: normalizeCharacterMaskState(parsed?.maskState),
         };
       }
       return defaultState;
@@ -569,6 +590,7 @@ export default function App() {
                 f?.survivalInventory,
                 f?.inventory,
               ),
+              maskState: normalizeCharacterMaskState(f?.maskState),
             };
           });
         }
@@ -669,6 +691,7 @@ export default function App() {
       rawState.survivalInventory,
       rawState.inventory,
     ),
+    maskState: normalizeCharacterMaskState(rawState.maskState),
   };
 
   const setState = (updater: any) => {
@@ -742,6 +765,7 @@ export default function App() {
                 f.survivalInventory,
                 f.inventory,
               ),
+              maskState: normalizeCharacterMaskState(f.maskState),
             };
             const rawNext =
               typeof updater === "function" ? updater(fullF) : updater;
@@ -1199,6 +1223,85 @@ export default function App() {
     isMestreAuth,
     isOnline,
   });
+
+  const masksSync = useMasksSync({
+    userUid,
+    isMestreAuth,
+    isOnline,
+    libraryItems: masterLibrarySync.items,
+  });
+
+  const activeSheetOwnerId =
+    effectiveActiveFichaId === "main" ? userUid : effectiveActiveFichaId;
+
+  const availableSheetMasks = useMemo(
+    () =>
+      getAvailableMasksForSheet(masksSync.masks, activeSheetOwnerId, {
+        isMasterViewing: isMestreAuth,
+      }),
+    [masksSync.masks, activeSheetOwnerId, isMestreAuth],
+  );
+
+  const activeMask = useMemo(() => {
+    const id = state.maskState?.activeMaskId;
+    if (!id) return null;
+    return masksSync.masks.find((m) => m.id === id) || null;
+  }, [state.maskState?.activeMaskId, masksSync.masks]);
+
+  const activeMaskRituals = useMemo(
+    () =>
+      resolveActiveMaskRituals(
+        activeMask,
+        masksSync.libraryRefs,
+        masterLibrarySync.items,
+      ),
+    [activeMask, masksSync.libraryRefs, masterLibrarySync.items],
+  );
+
+  const activeMaskSkills = useMemo(
+    () =>
+      resolveActiveMaskSkills(
+        activeMask,
+        masksSync.libraryRefs,
+        masterLibrarySync.items,
+      ),
+    [activeMask, masksSync.libraryRefs, masterLibrarySync.items],
+  );
+
+  useEffect(() => {
+    if (!masksSync.hasLoadedRemote) return;
+    setMainState((prev: any) =>
+      reconcileSheetMaskWithCatalog(prev, masksSync.masks, true),
+    );
+    setExtraFichas((prev) => {
+      let changed = false;
+      const next = prev.map((f) => {
+        const reconciled = reconcileSheetMaskWithCatalog(f, masksSync.masks, true);
+        if (reconciled !== f) changed = true;
+        return reconciled;
+      });
+      return changed ? next : prev;
+    });
+  }, [masksSync.masks, masksSync.hasLoadedRemote]);
+
+  const effectivePdisForRolls = useMemo(() => {
+    const maskPdi = buildActiveMaskAsPdiItem(activeMask);
+    return maskPdi ? [...state.pdis, maskPdi] : state.pdis;
+  }, [state.pdis, activeMask]);
+
+  const [maskFadePhase, setMaskFadePhase] = useState<DataPushFadePhase>("idle");
+  const maskFadeTimersRef = useRef<number[]>([]);
+
+  const clearMaskFadeTimers = useCallback(() => {
+    maskFadeTimersRef.current.forEach((t) => window.clearTimeout(t));
+    maskFadeTimersRef.current = [];
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      clearMaskFadeTimers();
+    };
+  }, [clearMaskFadeTimers]);
 
   const handlePublicClockCompleted = useCallback((title: string) => {
     setRollToast({
@@ -3243,7 +3346,12 @@ export default function App() {
     customVars?: Record<string, number | string>,
   ) => {
     const varsToUse = customVars || state.variables;
-    return evaluateDiceFormula(formula, varsToUse, Math.random, state.pdis);
+    return evaluateDiceFormula(
+      formula,
+      varsToUse,
+      Math.random,
+      effectivePdisForRolls,
+    );
   };
 
   const triggerShake = () => {
@@ -3628,8 +3736,15 @@ export default function App() {
     }
     const { hpMax: rawHpMax, peMax, smMax: rawSmMax } = calculateMaxStats(newVars);
     const survivalCond = normalizeSurvivalBarsState(prevState?.survival).conditions;
-    const hpMax = Math.max(1, rawHpMax - (survivalCond?.appliedHpMaxPenalty ?? 0));
-    const smMax = Math.max(1, rawSmMax - (survivalCond?.appliedSmMaxPenalty ?? 0));
+    const maskDelta = normalizeCharacterMaskState(prevState?.maskState);
+    const hpMax = Math.max(
+      1,
+      rawHpMax - (survivalCond?.appliedHpMaxPenalty ?? 0) + maskDelta.appliedHpDelta,
+    );
+    const smMax = Math.max(
+      1,
+      rawSmMax - (survivalCond?.appliedSmMaxPenalty ?? 0) + maskDelta.appliedSmDelta,
+    );
     return {
       ...prevState,
       variables: newVars,
@@ -3747,7 +3862,17 @@ export default function App() {
 
   const forceRecalculateMaxStats = () => {
     setState((prev: any) => {
-      const { hpMax, peMax, smMax } = calculateMaxStats(prev.variables);
+      const { hpMax: rawHpMax, peMax, smMax: rawSmMax } = calculateMaxStats(prev.variables);
+      const survivalCond = normalizeSurvivalBarsState(prev?.survival).conditions;
+      const maskDelta = normalizeCharacterMaskState(prev?.maskState);
+      const hpMax = Math.max(
+        1,
+        rawHpMax - (survivalCond?.appliedHpMaxPenalty ?? 0) + maskDelta.appliedHpDelta,
+      );
+      const smMax = Math.max(
+        1,
+        rawSmMax - (survivalCond?.appliedSmMaxPenalty ?? 0) + maskDelta.appliedSmDelta,
+      );
       return {
         ...prev,
         autoMaxStats: true,
@@ -3774,7 +3899,17 @@ export default function App() {
     setState((prev: any) => {
       const nextMode = prev.autoMaxStats === false;
       if (nextMode) {
-        const { hpMax, peMax, smMax } = calculateMaxStats(prev.variables);
+        const { hpMax: rawHpMax, peMax, smMax: rawSmMax } = calculateMaxStats(prev.variables);
+        const survivalCond = normalizeSurvivalBarsState(prev?.survival).conditions;
+        const maskDelta = normalizeCharacterMaskState(prev?.maskState);
+        const hpMax = Math.max(
+          1,
+          rawHpMax - (survivalCond?.appliedHpMaxPenalty ?? 0) + maskDelta.appliedHpDelta,
+        );
+        const smMax = Math.max(
+          1,
+          rawSmMax - (survivalCond?.appliedSmMaxPenalty ?? 0) + maskDelta.appliedSmDelta,
+        );
         return {
           ...prev,
           autoMaxStats: true,
@@ -3854,7 +3989,11 @@ export default function App() {
     }));
   };
 
-  const useSkill = (skill: any, type: "test" | "damage"): boolean => {
+  const useSkill = (
+    skill: any,
+    type: "test" | "damage",
+    options?: { forceSmResource?: boolean },
+  ): boolean => {
     if (!canCharacterAct(state.ultimoSuspiro) && !isMestreAuth) {
       const isDead = state.ultimoSuspiro.status === "dead";
       setRollToast({
@@ -3874,9 +4013,12 @@ export default function App() {
       stripCreatureRichTextForPreview(skill.name || "") || "Habilidade";
 
     if (type === "test" && skill.cost > 0) {
-      const resourceKey = useSheetSmResource ? "sm" : "pe";
-      const resourceLabel = sheetResourceLabel;
-      const currentResource = useSheetSmResource
+      const shouldUseSm = Boolean(
+        options?.forceSmResource || skill?._forceSmResource || useSheetSmResource,
+      );
+      const resourceKey = shouldUseSm ? "sm" : "pe";
+      const resourceLabel = shouldUseSm ? "SM" : "PE";
+      const currentResource = shouldUseSm
         ? state.sm.current
         : state.pe.current;
       if (currentResource >= skill.cost) {
@@ -3994,8 +4136,11 @@ export default function App() {
     }
   };
 
-  const handleUseSkillAction = (skill: any) => {
-    const rolled = useSkill(skill, "test");
+  const handleUseSkillAction = (
+    skill: any,
+    options?: { forceSmResource?: boolean },
+  ) => {
+    const rolled = useSkill(skill, "test", options);
     if (!rolled) return;
     const hasDamage = Boolean(skill.damage && String(skill.damage).trim() !== "");
     if (!hasDamage) {
@@ -4005,8 +4150,66 @@ export default function App() {
       return;
     }
     setSkillModalTested(true);
-    setUseSkillModalId(skill.id);
+    setUseSkillModalId(
+      typeof skill.numericId === "number" ? skill.numericId : skill.id,
+    );
   };
+
+  const handleToggleSheetMask = useCallback(
+    (maskId: string) => {
+      const clickedMask = masksSync.masks.find((m) => m.id === maskId) || null;
+      if (!clickedMask) return;
+      const isDeactivating = state.maskState?.activeMaskId === maskId;
+      const targetMask = isDeactivating ? null : clickedMask;
+
+      vibrate([35, 35]);
+      clearMaskFadeTimers();
+      setMaskFadePhase("in");
+
+      const swapDelay = playerSettings.reducedMotion
+        ? 50
+        : MODE_FADE_SWAP_DELAY_MS;
+      const holdDelay = playerSettings.reducedMotion
+        ? 40
+        : MODE_FADE_HOLD_AFTER_SWAP_MS;
+      const outDuration = playerSettings.reducedMotion
+        ? 120
+        : MODE_FADE_OUT_CLEANUP_MS;
+
+      const t1 = window.setTimeout(() => {
+        setState((prev: any) => {
+          const next = applyMaskTransitionToSheetState(prev, targetMask);
+          const logMsg = targetMask
+            ? `<span style="color:#dc2626;">[Máscara] Identidade assumida: <b>${targetMask.name}</b></span>`
+            : `<span style="color:#9b9caa;">[Máscara] Máscara desativada: <b>${clickedMask.name}</b></span>`;
+          const prevHist = Array.isArray(next.history) ? next.history : [];
+          return {
+            ...next,
+            history: [logMsg, ...prevHist].slice(0, 60),
+          };
+        });
+        setUseSkillModalId((prevId) => (prevId !== null && prevId < 0 ? null : prevId));
+        setUseRitualModalId((prevId) => (prevId !== null && prevId < 0 ? null : prevId));
+
+        const t2 = window.setTimeout(() => {
+          setMaskFadePhase("out");
+          const t3 = window.setTimeout(() => {
+            setMaskFadePhase("idle");
+          }, outDuration);
+          maskFadeTimersRef.current.push(t3);
+        }, holdDelay);
+        maskFadeTimersRef.current.push(t2);
+      }, swapDelay);
+
+      maskFadeTimersRef.current.push(t1);
+    },
+    [
+      masksSync.masks,
+      state.maskState?.activeMaskId,
+      clearMaskFadeTimers,
+      playerSettings.reducedMotion,
+    ],
+  );
 
   const toggleRitual = (id: number) => {
     vibrate(30);
@@ -4073,7 +4276,10 @@ export default function App() {
     setUseRitualModalId((prev) => (prev === id ? null : prev));
   };
 
-  const castRitualTest = (ritual: RitualItem): RitualTestOutcome | null => {
+  const castRitualTest = (
+    ritual: RitualItem,
+    options?: { forceSmResource?: boolean },
+  ): RitualTestOutcome | null => {
     if (!canCharacterAct(state.ultimoSuspiro) && !isMestreAuth) {
       const isDead = state.ultimoSuspiro.status === "dead";
       setRollToast({
@@ -4093,9 +4299,10 @@ export default function App() {
       stripCreatureRichTextForPreview(ritual.name || "") || "Ritual";
 
     if (ritual.cost > 0) {
-      const resourceKey = useSheetSmResource ? "sm" : "pe";
-      const resourceLabel = sheetResourceLabel;
-      const currentResource = useSheetSmResource
+      const shouldUseSm = Boolean(options?.forceSmResource || useSheetSmResource);
+      const resourceKey = shouldUseSm ? "sm" : "pe";
+      const resourceLabel = shouldUseSm ? "SM" : "PE";
+      const currentResource = shouldUseSm
         ? state.sm.current
         : state.pe.current;
       if (currentResource >= ritual.cost) {
@@ -4188,9 +4395,12 @@ export default function App() {
   };
 
   const handleUseRitualAction = (ritualId: number) => {
-    const ritual = state.rituals.find((r) => r.id === ritualId);
+    const maskRitual = activeMaskRituals.find((r) => r.id === ritualId);
+    const ritual = maskRitual || state.rituals.find((r) => r.id === ritualId);
     if (!ritual) return;
-    const outcome = castRitualTest(ritual);
+    const outcome = castRitualTest(ritual, {
+      forceSmResource: Boolean(maskRitual),
+    });
     if (!outcome) return;
     const hasDamage = ritual.damage.trim() !== "";
     if (!hasDamage) {
@@ -5923,6 +6133,13 @@ export default function App() {
           </div>
         );
       })()}
+      <MaskActiveBackground
+        active={
+          (currentPage === "ficha" || currentPage === "ficha_extra") &&
+          Boolean(activeMask)
+        }
+        maskId={activeMask?.id}
+      />
       <AnimatePresence>
       {supabaseConfigError && (
         <MotionModalBackdrop className="fixed inset-0 z-[9999] flex items-center justify-center p-4 overflow-y-auto">
@@ -6588,6 +6805,8 @@ GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
                 brandingSecondaryLogo={effectiveTabletopBranding.secondaryLogo}
                 brandingCampaignIcon={effectiveTabletopBranding.campaignIcon}
                 brandingSeasonSubtitle={effectiveTabletopBranding.seasonSubtitle}
+                activeMaskName={activeMask?.name || null}
+                activeMaskIntent={activeMask?.killerIntent || null}
                 onNameChange={handleHudNameChange}
                 onChangeLv={handleHudLevelChange}
                 onUpdateHpCurrent={handleUpdateHpCurrent}
@@ -6660,7 +6879,7 @@ GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
                         const atMaxLimit = !isDiceStat && numVal >= statLimit;
                         const activePdiBadges = getActivePdiBadgesForStat(
                           key,
-                          state.pdis,
+                          effectivePdisForRolls,
                         );
                         const statFriendlyLabel =
                           upperKey === "VIT"
@@ -7306,6 +7525,104 @@ GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
           </div>
           )}
 
+          {activeMask && activeMaskSkills.length > 0 && (
+            <div
+              className="section"
+              data-testid="mask-skills-section"
+              style={{ borderColor: "rgba(143, 23, 28, 0.55)" }}
+            >
+              <div className="section-title flex-wrap">
+                <span className="inline-flex items-center gap-2">
+                  <MaskTabIcon size={15} className="text-[#c81e24]" />
+                  <span>Skills da Máscara · {activeMask.name}</span>
+                </span>
+                <span className="ml-auto font-mono text-[10px] uppercase tracking-wider text-[#ff9aa0]">
+                  Custo em SM
+                </span>
+              </div>
+              <div className="skill-list">
+                {activeMaskSkills.map((skill, index) => {
+                  const icon = icons[index % icons.length];
+                  const isActive = activeSkill === skill.numericId;
+                  return (
+                    <div
+                      key={skill.numericId}
+                      data-testid={`mask-skill-item-${skill.numericId}`}
+                    >
+                      <div
+                        className="paper-bar"
+                        style={{ borderLeft: "4px solid #8f171c" }}
+                        onClick={() => toggleSkill(skill.numericId)}
+                      >
+                        <div className="skill-header">
+                          <div className="skill-name-area">
+                            <span
+                              className="skill-icon"
+                              style={{
+                                color: "#991016",
+                                borderColor: "#991016",
+                              }}
+                            >
+                              {icon}
+                            </span>
+                            <span className="truncate">
+                              <CreatureRichInlineText
+                                text={skill.name || "Skill da Máscara"}
+                                tone="light"
+                              />
+                            </span>
+                          </div>
+                          <div className="skill-cost">{skill.cost}SM</div>
+                        </div>
+                        <div
+                          style={{
+                            marginTop: "5px",
+                            marginLeft: "35px",
+                          }}
+                        >
+                          <CreatureRichText
+                            text={skill.desc || ""}
+                            emptyText="Sem descrição"
+                            tone="light"
+                            className="!text-[12px] leading-snug"
+                          />
+                        </div>
+                      </div>
+                      <MotionAccordion isOpen={isActive}>
+                        <div
+                          className="skill-details active"
+                          style={{
+                            display: "flex",
+                            background: "#0a0a0a",
+                            padding: "12px",
+                            gap: "8px",
+                            alignItems: "center",
+                            borderTop: "none",
+                            borderRadius: "0",
+                          }}
+                        >
+                          <button
+                            type="button"
+                            data-testid={`mask-skill-use-btn-${skill.numericId}`}
+                            className="min-h-[44px] bg-[#2a0a0d] border border-[#8f171c]/70 hover:bg-[#420f14] hover:border-[#c81e24] text-[#ffd6d9] hover:text-white uppercase font-bold text-xs tracking-wider rounded-none py-2.5 px-3 transition-colors cursor-pointer touch-manipulation"
+                            style={{ flex: 1 }}
+                            onClick={() =>
+                              handleUseSkillAction(skill, {
+                                forceSmResource: true,
+                              })
+                            }
+                          >
+                            USAR (-{skill.cost} SM)
+                          </button>
+                        </div>
+                      </MotionAccordion>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           <RitualsSection
             rituals={state.rituals}
             capacity={getRitualCapacityState(
@@ -7328,6 +7645,9 @@ GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
             onOpenUseModal={handleUseRitualAction}
             onQuickTest={(ritual) => castRitualTest(ritual)}
             onQuickDamage={(ritual) => castRitualDamage(ritual, false)}
+            maskRituals={activeMaskRituals}
+            activeMaskName={activeMask?.name || null}
+            onOpenMaskRitualUse={(ritual) => handleUseRitualAction(ritual.id)}
           />
 
           <PdiSection
@@ -7445,6 +7765,14 @@ GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
           </div>
           </div> {/* End Right Column */}
           </div>
+
+          <SheetMasksSection
+            masks={availableSheetMasks}
+            activeMaskId={activeMask?.id || null}
+            isTransitioning={maskFadePhase !== "idle"}
+            isMaster={isMestreAuth}
+            onToggleMask={handleToggleSheetMask}
+          />
         </div>
       )}
 
@@ -7865,6 +8193,7 @@ GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
               playersCount={players.length}
               handoutsCount={handoutsSync.handouts.length}
               libraryCount={masterLibrarySync.items.length}
+              masksCount={masksSync.masks.length}
               isOstPlaying={Boolean(playbackState?.is_playing)}
               hasActiveScene={Boolean(sceneDirectorSync.masterState.activeSceneId)}
               hasActiveUtility={
@@ -8096,6 +8425,21 @@ GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
               </div>
             )}
 
+            {mestreTab === "mascaras" && (
+              <div className="pt-2">
+                <MasterMasksView
+                  masks={masksSync.masks}
+                  libraryRefs={masksSync.libraryRefs}
+                  libraryItems={masterLibrarySync.items}
+                  players={players}
+                  syncStatus={masksSync.syncStatus}
+                  syncError={masksSync.syncError}
+                  onSaveMask={masksSync.saveMask}
+                  onDeleteMask={masksSync.deleteMask}
+                />
+              </div>
+            )}
+
             {mestreTab === "customizacao" && (
               <div>
                 <MasterCustomizationView
@@ -8172,10 +8516,20 @@ GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
       <AnimatePresence>
       {useSkillModalId !== null &&
         (() => {
-          const modalSkill = state.skills.find(
-            (s: any) => s.id === useSkillModalId,
+          const foundMaskSkill = activeMaskSkills.find(
+            (s) => s.numericId === useSkillModalId,
           );
+          const modalSkill = foundMaskSkill
+            ? {
+                ...foundMaskSkill,
+                id: foundMaskSkill.numericId,
+                _forceSmResource: true,
+              }
+            : state.skills.find((s: any) => s.id === useSkillModalId);
           if (!modalSkill) return null;
+          const modalResourceLabel = modalSkill._forceSmResource
+            ? "SM"
+            : sheetResourceLabel;
           return (
             <MotionModalBackdrop
               className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
@@ -8240,13 +8594,15 @@ GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
                       data-testid="skill-retest-btn"
                       className="flex-1 min-h-[44px] bg-[#1a1a1a] border border-[#333] hover:bg-[#333] hover:border-gray-500 text-gray-300 hover:text-white uppercase font-bold text-xs tracking-wider rounded-none py-3 transition-colors cursor-pointer touch-manipulation"
                       onClick={() => {
-                        useSkill(modalSkill, "test");
+                        useSkill(modalSkill, "test", {
+                          forceSmResource: Boolean(modalSkill._forceSmResource),
+                        });
                         setSkillModalTested(true);
                       }}
                     >
                       {skillModalTested
-                        ? `REPETIR TESTE (-${modalSkill.cost || 0} ${sheetResourceLabel})`
-                        : `ROLA TESTE (-${modalSkill.cost || 0} ${sheetResourceLabel})`}
+                        ? `REPETIR TESTE (-${modalSkill.cost || 0} ${modalResourceLabel})`
+                        : `ROLA TESTE (-${modalSkill.cost || 0} ${modalResourceLabel})`}
                     </button>
                   )}
                   {modalSkill.damage?.trim() !== "" && (
@@ -8261,10 +8617,12 @@ GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
                           );
                           return;
                         }
-                        useSkill(modalSkill, "damage");
+                        useSkill(modalSkill, "damage", {
+                          forceSmResource: Boolean(modalSkill._forceSmResource),
+                        });
                       }}
                     >
-                      ROLA DANO (0 {sheetResourceLabel})
+                      ROLA DANO (0 {modalResourceLabel})
                     </button>
                   )}
                 </div>
@@ -8277,17 +8635,23 @@ GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
       <AnimatePresence>
         {useRitualModalId !== null &&
           (() => {
-            const modalRitual = state.rituals.find(
+            const foundMaskRitual = activeMaskRituals.find(
               (r) => r.id === useRitualModalId,
             );
+            const modalRitual =
+              foundMaskRitual ||
+              state.rituals.find((r) => r.id === useRitualModalId);
             if (!modalRitual) return null;
+            const isMaskRitual = Boolean(foundMaskRitual);
             return (
               <UseRitualModal
                 ritual={modalRitual}
                 history={state.history}
                 lastOutcome={ritualModalOutcome}
-                resourceLabel={sheetResourceLabel}
-                onCastTest={(r) => castRitualTest(r)}
+                resourceLabel={isMaskRitual ? "SM" : sheetResourceLabel}
+                onCastTest={(r) =>
+                  castRitualTest(r, { forceSmResource: isMaskRitual })
+                }
                 onRollDamage={(r) => castRitualDamage(r, true)}
                 onClose={() => {
                   setUseRitualModalId(null);
@@ -8492,7 +8856,13 @@ GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;`}
         onItemCollectedToast={handleChestItemCollectedToast}
       />
 
-      <PlayerDataPushFadeOverlay phase={masterDataPushSync.fadePhase} />
+      <PlayerDataPushFadeOverlay
+        phase={
+          maskFadePhase !== "idle"
+            ? maskFadePhase
+            : masterDataPushSync.fadePhase
+        }
+      />
       </div>
     </div>
     </MotionConfig>

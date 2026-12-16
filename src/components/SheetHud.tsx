@@ -41,6 +41,8 @@ export interface SheetHudProps {
   brandingSecondaryLogo: string;
   brandingCampaignIcon?: string;
   brandingSeasonSubtitle?: string;
+  activeMaskName?: string | null;
+  activeMaskIntent?: string | null;
   onNameChange: (nextName: string) => void;
   onChangeLv?: (nextLv: number) => void;
   onUpdateHpCurrent: (val: number) => void;
@@ -139,6 +141,8 @@ interface HudCharacterIdentityProps {
   profile: CharacterProfileId;
   isMaster: boolean;
   isRlMode: boolean;
+  activeMaskName?: string | null;
+  activeMaskIntent?: string | null;
   onNameChange: (nextName: string) => void;
   onChangeLv?: (nextLv: number) => void;
 }
@@ -152,17 +156,44 @@ const HudCharacterIdentity = memo<HudCharacterIdentityProps>(
     profile,
     isMaster,
     isRlMode,
+    activeMaskName,
+    activeMaskIntent,
     onNameChange,
     onChangeLv,
-  }) => (
-    <>
-      <input
-        className="character-name-input bg-transparent text-white font-bold text-center text-[29px] sm:text-[35px] md:text-[41px] uppercase outline-none w-full px-2"
-        style={{ zIndex: 10 }}
-        value={name}
-        onChange={(e) => onNameChange(e.target.value)}
-        placeholder="NOME"
-      />
+  }) => {
+    const isMasked = Boolean(activeMaskName && activeMaskName.trim().length > 0);
+    const displayedName = isMasked ? activeMaskName!.trim() : name;
+
+    return (
+      <>
+        <input
+          data-testid="sheet-character-name-input"
+          data-masked={isMasked ? "true" : "false"}
+          className={`character-name-input bg-transparent font-bold text-center text-[29px] sm:text-[35px] md:text-[41px] uppercase outline-none w-full px-2 ${
+            isMasked ? "character-name-masked" : "text-white"
+          }`}
+          style={{ zIndex: 10 }}
+          value={displayedName}
+          readOnly={isMasked}
+          onChange={(e) => {
+            if (!isMasked) onNameChange(e.target.value);
+          }}
+          title={
+            isMasked
+              ? `Máscara ativa: ${displayedName} (Identidade original: ${name || "Sem Nome"})`
+              : "Nome do Personagem"
+          }
+          placeholder="NOME"
+        />
+        {isMasked && activeMaskIntent && activeMaskIntent.trim() !== "" && (
+          <div
+            data-testid="hud-mask-intent"
+            className="pointer-events-none select-none -mt-0.5 mb-1.5 px-3 text-center font-serif italic text-[11px] sm:text-[12px] text-[#e09a9e] tracking-[0.04em] max-w-[360px] leading-snug"
+            style={{ textShadow: "0 1px 6px rgba(0,0,0,0.95)" }}
+          >
+            “{activeMaskIntent.trim()}”
+          </div>
+        )}
       <div
         data-testid="sheet-ep-lv-row"
         className="-mt-1 mb-1.5 inline-flex items-center justify-center gap-3 leading-none"
@@ -191,8 +222,9 @@ const HudCharacterIdentity = memo<HudCharacterIdentityProps>(
           isRlMode={isRlMode}
         />
       </div>
-    </>
-  ),
+      </>
+    );
+  },
 );
 
 interface HudHpReadoutProps {
@@ -500,6 +532,8 @@ const SheetHudBase: React.FC<SheetHudProps> = ({
   brandingSecondaryLogo,
   brandingCampaignIcon,
   brandingSeasonSubtitle,
+  activeMaskName = null,
+  activeMaskIntent = null,
   onNameChange,
   onChangeLv,
   onUpdateHpCurrent,
@@ -544,6 +578,8 @@ const SheetHudBase: React.FC<SheetHudProps> = ({
           profile={profile}
           isMaster={isMaster}
           isRlMode={isSheetRlMode}
+          activeMaskName={activeMaskName}
+          activeMaskIntent={activeMaskIntent}
           onNameChange={onNameChange}
           onChangeLv={onChangeLv}
         />
@@ -612,6 +648,8 @@ const areSheetHudPropsEqual = (
   prev.brandingSecondaryLogo === next.brandingSecondaryLogo &&
   prev.brandingCampaignIcon === next.brandingCampaignIcon &&
   prev.brandingSeasonSubtitle === next.brandingSeasonSubtitle &&
+  (prev.activeMaskName || null) === (next.activeMaskName || null) &&
+  (prev.activeMaskIntent || null) === (next.activeMaskIntent || null) &&
   prev.onNameChange === next.onNameChange &&
   prev.onChangeLv === next.onChangeLv &&
   prev.onUpdateHpCurrent === next.onUpdateHpCurrent &&

@@ -11,6 +11,8 @@ import {
   getRitualAffiliationDefinition,
 } from "../utils/rituals";
 import { useRegisteredAffiliations } from "../services/useRegisteredAffiliations";
+import type { ResolvedMaskRitual } from "../types/masks";
+import { MaskTabIcon } from "./MaskIcons";
 
 export const RitualAffiliationTag: React.FC<{
   affiliationId: RitualAffiliationId;
@@ -54,6 +56,9 @@ interface RitualsSectionProps {
   onQuickTest: (ritual: RitualItem) => void;
   onQuickDamage: (ritual: RitualItem) => void;
   resourceLabel?: "PE" | "SM";
+  maskRituals?: ResolvedMaskRitual[];
+  activeMaskName?: string | null;
+  onOpenMaskRitualUse?: (ritual: ResolvedMaskRitual) => void;
 }
 
 export const RitualsSection: React.FC<RitualsSectionProps> = React.memo(
@@ -72,6 +77,9 @@ export const RitualsSection: React.FC<RitualsSectionProps> = React.memo(
     onQuickTest,
     onQuickDamage,
     resourceLabel = "PE",
+    maskRituals = [],
+    activeMaskName = null,
+    onOpenMaskRitualUse,
   }) {
   const isUnlimited = Boolean(capacity.unlimited);
   const limitFormulaHint = isUnlimited
@@ -325,6 +333,133 @@ export const RitualsSection: React.FC<RitualsSectionProps> = React.memo(
           </span>
         )}
       </button>
+
+      {maskRituals.length > 0 && (
+        <div
+          data-testid="mask-rituals-subsection"
+          className="mt-4 pt-3.5 border-t border-[#7a131a]/55"
+        >
+          <div className="flex items-center justify-between gap-2 mb-2.5">
+            <div className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#ff9aa0]">
+              <MaskTabIcon size={13} className="text-[#c81e24]" />
+              <span>
+                Rituais da Máscara{activeMaskName ? ` · ${activeMaskName}` : ""}
+              </span>
+            </div>
+            <span className="font-mono text-[10px] uppercase tracking-wider text-[#9b9caa]">
+              Custo em SM
+            </span>
+          </div>
+
+          <div className="skill-list">
+            {maskRituals.map((ritual) => {
+              const isActive = activeRitualId === ritual.id;
+              return (
+                <div
+                  key={ritual.id}
+                  data-testid={`mask-ritual-item-${ritual.id}`}
+                >
+                  <div
+                    className="paper-bar"
+                    style={{
+                      borderLeft: "4px solid #8f171c",
+                    }}
+                    onClick={() => onToggleRitual(ritual.id)}
+                  >
+                    <div className="skill-header gap-2">
+                      <div className="skill-name-area min-w-0 flex-wrap gap-2">
+                        <span
+                          className="shrink-0 font-mono text-[13px] font-black uppercase tracking-wider text-[#991016] tabular-nums"
+                          title={`Ritual de Nível ${ritual.level}`}
+                        >
+                          NV {ritual.level}
+                        </span>
+                        <span
+                          aria-hidden="true"
+                          className="text-[#a19a8c] font-mono text-xs select-none"
+                        >
+                          /
+                        </span>
+                        <span className="truncate">
+                          <CreatureRichInlineText
+                            text={ritual.name || "Ritual da Máscara"}
+                            tone="light"
+                          />
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span
+                          className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#524b42] tabular-nums"
+                          title={`Teste ${RITUAL_TEST_FORMULA} deve ser maior que ${ritual.difficulty}`}
+                        >
+                          DIF {ritual.difficulty}
+                        </span>
+                        <span
+                          aria-hidden="true"
+                          className="text-[#a19a8c] font-mono text-[11px] select-none"
+                        >
+                          ·
+                        </span>
+                        <div className="skill-cost">{ritual.cost}SM</div>
+                      </div>
+                    </div>
+
+                    {ritual.affiliations.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1 mt-1.5">
+                        {ritual.affiliations.map((affId) => (
+                          <RitualAffiliationTag
+                            key={affId}
+                            affiliationId={affId}
+                            compact
+                          />
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="mt-1.5">
+                      <CreatureRichText
+                        text={ritual.desc || ""}
+                        emptyText="Sem descrição"
+                        tone="light"
+                        className="!text-[12px] leading-snug"
+                      />
+                    </div>
+                  </div>
+
+                  <MotionAccordion isOpen={isActive}>
+                    <div
+                      className="skill-details active"
+                      style={{
+                        display: "flex",
+                        background: "#0a0a0a",
+                        padding: "12px",
+                        gap: "8px",
+                        alignItems: "center",
+                        borderTop: "none",
+                        borderRadius: "0",
+                      }}
+                    >
+                      <button
+                        type="button"
+                        data-testid={`mask-ritual-use-btn-${ritual.id}`}
+                        className="min-h-[44px] bg-[#2a0a0d] border border-[#8f171c]/70 hover:bg-[#420f14] hover:border-[#c81e24] text-[#ffd6d9] hover:text-white uppercase font-bold text-xs tracking-wider rounded-none py-2.5 px-3 transition-colors cursor-pointer touch-manipulation"
+                        style={{ flex: 1 }}
+                        onClick={() =>
+                          onOpenMaskRitualUse
+                            ? onOpenMaskRitualUse(ritual)
+                            : onOpenUseModal(ritual.id)
+                        }
+                      >
+                        CONJURAR / USAR (-{ritual.cost} SM)
+                      </button>
+                    </div>
+                  </MotionAccordion>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 });

@@ -12,11 +12,11 @@ import {
 } from "./modeTransition";
 
 test("mode transition timing constants match Enviar Dados fade overlay exactly", () => {
-  assert.equal(MODE_FADE_IN_DURATION_SEC, 0.5);
-  assert.equal(MODE_FADE_OUT_DURATION_SEC, 0.7);
-  assert.equal(MODE_FADE_PEAK_OPACITY, 0.94);
+  assert.equal(MODE_FADE_IN_DURATION_SEC, 0.42);
+  assert.equal(MODE_FADE_OUT_DURATION_SEC, 0.68);
+  assert.equal(MODE_FADE_PEAK_OPACITY, 1);
   assert.equal(MODE_FADE_SWAP_DELAY_MS, 520);
-  assert.equal(MODE_FADE_HOLD_AFTER_SWAP_MS, 220);
+  assert.equal(MODE_FADE_HOLD_AFTER_SWAP_MS, 240);
   assert.equal(MODE_FADE_OUT_CLEANUP_MS, 720);
 });
 

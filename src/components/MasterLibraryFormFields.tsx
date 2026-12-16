@@ -257,6 +257,7 @@ export const RitualFormFields: React.FC<RitualFormFieldsProps> = ({
 export interface SkillFormFieldsProps {
   skill: MasterLibrarySkillData;
   variableNames?: string[];
+  resourceLabel?: "PE" | "SM";
   onChange: <K extends keyof MasterLibrarySkillData>(
     field: K,
     value: MasterLibrarySkillData[K] | string | number | boolean
@@ -266,6 +267,7 @@ export interface SkillFormFieldsProps {
 export const SkillFormFields: React.FC<SkillFormFieldsProps> = ({
   skill,
   variableNames,
+  resourceLabel = "PE",
   onChange,
 }) => {
   const [showDescPreview, setShowDescPreview] = useState(false);
@@ -319,14 +321,14 @@ export const SkillFormFields: React.FC<SkillFormFieldsProps> = ({
         </div>
         <div>
           <label className="block text-[10px] font-mono uppercase tracking-wider text-[#9a9ba8] mb-1">
-            Custo PE
+            Custo {resourceLabel}
           </label>
           <input
             type="number"
             min={0}
             className="input-dark mb-0"
-            placeholder="Custo PE"
-            aria-label="Custo PE da Skill"
+            placeholder={`Custo ${resourceLabel}`}
+            aria-label={`Custo ${resourceLabel} da Skill`}
             value={skill.cost}
             onChange={(e) => onChange("cost", e.target.value)}
           />

@@ -27,6 +27,7 @@ import {
 import { DayIconSvg, NightIconSvg } from "./DayNightIcons";
 import { DayCycleCornerBadge } from "./DayCycleCornerBadge";
 import { TemperatureIndicator } from "./TemperatureIndicator";
+import { MaskTabIcon } from "./MaskIcons";
 import { motion } from "motion/react";
 import { SNAPPY_SPRING } from "./MotionPrimitives";
 
@@ -36,6 +37,7 @@ export type MasterTabId =
   | "ost"
   | "handouts"
   | "biblioteca"
+  | "mascaras"
   | "criacoes"
   | "customizacao"
   | "dias"
@@ -47,6 +49,7 @@ export interface MasterHeaderBarProps {
   playersCount: number;
   handoutsCount?: number;
   libraryCount?: number;
+  masksCount?: number;
   hasActiveScene?: boolean;
   hasActiveUtility?: boolean;
   isOstPlaying: boolean;
@@ -72,6 +75,7 @@ export function MasterHeaderBar({
   playersCount,
   handoutsCount,
   libraryCount,
+  masksCount,
   hasActiveScene = false,
   hasActiveUtility = false,
   isOstPlaying,
@@ -126,6 +130,12 @@ export function MasterHeaderBar({
       label: "Biblioteca",
       icon: Library,
       count: libraryCount,
+    },
+    {
+      id: "mascaras" as const,
+      label: "Máscaras",
+      icon: MaskTabIcon,
+      count: masksCount,
     },
     {
       id: "criacoes" as const,

@@ -45,7 +45,8 @@ export function isSystemRecordId(id: string | null | undefined): boolean {
     id.startsWith("SURVIVAL_CATALOG_") ||
     id.startsWith("SURVIVAL_CHEST_") ||
     id.startsWith("BASE_ACCESS_") ||
-    id.startsWith("BASE_STATE_")
+    id.startsWith("BASE_STATE_") ||
+    id.startsWith("MASKS_")
   );
 }
 

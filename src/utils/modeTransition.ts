@@ -4,11 +4,11 @@ import type { GameMode, GameModeConfig } from "../types";
  * Constantes idênticas à animação de Fade do "Enviar Dados"
  * (PlayerDataPushFadeOverlay + useMasterDataPushSync).
  */
-export const MODE_FADE_IN_DURATION_SEC = 0.5;
-export const MODE_FADE_OUT_DURATION_SEC = 0.7;
-export const MODE_FADE_PEAK_OPACITY = 0.94;
+export const MODE_FADE_IN_DURATION_SEC = 0.42;
+export const MODE_FADE_OUT_DURATION_SEC = 0.68;
+export const MODE_FADE_PEAK_OPACITY = 1;
 export const MODE_FADE_SWAP_DELAY_MS = 520;
-export const MODE_FADE_HOLD_AFTER_SWAP_MS = 220;
+export const MODE_FADE_HOLD_AFTER_SWAP_MS = 240;
 export const MODE_FADE_OUT_CLEANUP_MS = 720;
 
 export type ModeTransitionAction = "none" | "instant" | "fade";
